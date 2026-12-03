@@ -1,0 +1,6 @@
+{
+  "name": "FUN CLUB - Student Arcade Portal",
+  "description": "Play fun arcade mini-games with virtual coins: Dice Fun, Card Match, Number Guess, Spin Fun, Fishing Fun, with daily bonuses and an admin management dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

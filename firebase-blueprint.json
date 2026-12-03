@@ -1,0 +1,651 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Registered player in the Fun Club social arcade with phone credentials.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "countryCode": { "type": "string", "maxLength": 10 },
+        "email": { "type": "string", "maxLength": 200 },
+        "password": { "type": "string", "maxLength": 100 },
+        "coins": { "type": "number" },
+        "gamesPlayed": { "type": "number" },
+        "isBanned": { "type": "boolean" },
+        "isSuspended": { "type": "boolean" },
+        "referralBlocked": { "type": "boolean" },
+        "suspendedAt": { "type": "string" },
+        "suspendedBy": { "type": "string", "maxLength": 100 },
+        "previousCaptainId": { "type": "string", "maxLength": 50 },
+        "previousCaptainName": { "type": "string", "maxLength": 120 },
+        "previousManualCaptainAssigned": { "type": "boolean" },
+        "studentId": { "type": "string", "maxLength": 20 },
+        "referredBy": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE", "SUSPEND"] },
+        "isActive": { "type": "boolean" },
+        "isActiveCounted": { "type": "boolean" },
+        "activationPaid": { "type": "boolean" },
+        "activatedAt": { "type": "string" },
+        "firstActivatedAt": { "type": "string" },
+        "totalEarnings": { "type": "number" },
+        "totalLeads": { "type": "number" },
+        "bonusAttemptsToday": { "type": "number", "description": "Number of bonus attempts used today (0-12)" },
+        "bonusCooldownUntil": { "type": "number", "description": "Timestamp when 24h cooldown expires" },
+        "lastBonusPlayDate": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "name", "coins", "isBanned"]
+    },
+    "ReferralConfig": {
+      "title": "ReferralConfig",
+      "description": "Configuration for the referral reward system.",
+      "type": "object",
+      "properties": {
+        "rewardCoins": { "type": "number" },
+        "rewardTaka": { "type": "number" },
+        "rewardText": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["rewardCoins", "rewardTaka"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Passbook ledger entries for coin credits and debits.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "stuId": { "type": "string", "maxLength": 20 },
+        "type": { "type": "string" },
+        "category": { "type": "string" },
+        "amount": { "type": "number" },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 500 },
+        "fromUser": { "type": "string" },
+        "fromName": { "type": "string" },
+        "status": { "type": "string", "enum": ["completed", "pending", "rejected"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "type", "amount", "title", "status", "createdAt"]
+    },
+    "PassbookEntry": {
+      "title": "PassbookEntry",
+      "description": "Coin passbook credit and debit records for student virtual wallet.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["credit", "debit"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Approved", "Pending", "Rejected"] },
+        "phoneNumber": { "type": "string", "maxLength": 50, "description": "Backend stored recipient phone number, hidden from client reason" },
+        "studentId": { "type": "string", "maxLength": 30 },
+        "accountName": { "type": "string", "maxLength": 100 },
+        "time": { "type": "string" }
+      },
+      "required": ["userId", "type", "amount"]
+    },
+    "AdminLog": {
+      "title": "AdminLog",
+      "description": "Security audit logs for admin actions including password updates.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "adminEmail": { "type": "string", "maxLength": 200 },
+        "changedId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 100 },
+        "timestamp": { "type": "string" },
+        "status": { "type": "string", "maxLength": 50 },
+        "deviceInfo": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["adminEmail", "changedId", "timestamp"]
+    },
+    "PaymentRequest": {
+      "title": "PaymentRequest",
+      "description": "Deposit and withdrawal requests submitted by players.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "userPhone": { "type": "string", "maxLength": 30 },
+        "type": { "type": "string", "enum": ["deposit", "withdraw"] },
+        "method": { "type": "string" },
+        "fiatAmount": { "type": "number" },
+        "coins": { "type": "number" },
+        "accountNumber": { "type": "string", "maxLength": 100 },
+        "transactionId": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "type", "method", "fiatAmount", "coins", "status", "createdAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Educational courses managed by admin and displayed to students.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "emoji": { "type": "string", "maxLength": 20 },
+        "imageUrl": { "type": "string" },
+        "tag": { "type": "string", "maxLength": 50 },
+        "subtitle": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "enum": ["all", "islamic", "freelancing", "language"] },
+        "videoUrl": { "type": "string" },
+        "whatsappNumber": { "type": "string", "maxLength": 30 },
+        "pricePoints": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "lessonsCount": { "type": "number" },
+        "duration": { "type": "string" },
+        "instructor": { "type": "string" },
+        "modules": { "type": "array" },
+        "overview": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "name", "tag", "isActive"]
+    },
+    "Setting": {
+      "title": "Setting",
+      "description": "Global application configuration documents including deposit exchange rates and payment channels.",
+      "type": "object",
+      "properties": {
+        "dailyBonus": { "type": "number" },
+        "welcomeBonus": { "type": "number" },
+        "depositRate": { "type": "number", "description": "Coins per 100 fiat units (e.g. 1000)" },
+        "visibleGames": { "type": "array" },
+        "bkashNumber": { "type": "string" },
+        "nagadNumber": { "type": "string" },
+        "phonePeUpi": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["dailyBonus", "welcomeBonus"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "System administrator credentials and privileges",
+      "type": "object",
+      "properties": {
+        "adminId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["email", "role"]
+    },
+    "AppCounter": {
+      "title": "AppCounter",
+      "description": "Sequential counter for student IDs",
+      "type": "object",
+      "properties": {
+        "lastNumber": { "type": "number" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["lastNumber"]
+    },
+    "LeadSubmission": {
+      "title": "LeadSubmission",
+      "description": "Business email and lead submissions made by students for earning coins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "studentId": { "type": "string", "maxLength": 20 },
+        "companyName": { "type": "string", "maxLength": 200 },
+        "contactPerson": { "type": "string", "maxLength": 200 },
+        "businessEmail": { "type": "string", "maxLength": 200 },
+        "websiteOrLinkedin": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "maxLength": 100 },
+        "country": { "type": "string", "maxLength": 100 },
+        "rewardCoins": { "type": "number" },
+        "pendingCoins": { "type": "number" },
+        "approvedCoins": { "type": "number" },
+        "status": { "type": "string", "enum": ["approved", "pending", "rejected"] },
+        "createdAt": { "type": "string" },
+        "reviewedAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "companyName", "businessEmail", "status", "createdAt"]
+    },
+    "WhatsAppLog": {
+      "title": "WhatsAppLog",
+      "description": "Log of WhatsApp messages sent to students.",
+      "type": "object",
+      "properties": {
+        "to": { "type": "string" },
+        "name": { "type": "string" },
+        "studentId": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "sent", "failed"] },
+        "response": { "type": "object" },
+        "error": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["to", "name", "studentId", "message", "status", "createdAt"]
+    },
+    "CaptainWithdrawal": {
+      "title": "CaptainWithdrawal",
+      "description": "Withdrawal request submitted by Sathi Captain.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "captainId": { "type": "string" },
+        "captainName": { "type": "string" },
+        "captainIdCode": { "type": "string" },
+        "amount": { "type": "number" },
+        "method": { "type": "string" },
+        "phone": { "type": "string" },
+        "accountName": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "previousBalance": { "type": "number" },
+        "newBalance": { "type": "number" },
+        "rejectionReason": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "captainId", "amount", "status", "createdAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Student record with credentials, status, coins and assigned captain.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 30 },
+        "name": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "password": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE", "SUSPEND"] },
+        "coins": { "type": "number" },
+        "sathiCaptainId": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["studentId", "name", "phone", "password", "status", "coins"]
+    },
+    "Activation": {
+      "title": "Activation",
+      "description": "Refer and student activation tracking ledger.",
+      "type": "object",
+      "properties": {
+        "activationId": { "type": "string", "maxLength": 100 },
+        "studentId": { "type": "string", "maxLength": 30 },
+        "sathiCaptainId": { "type": "string", "maxLength": 50 },
+        "date": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE", "pending", "approved"] }
+      },
+      "required": ["activationId", "studentId", "date", "status"]
+    },
+    "SathiCaptain": {
+      "title": "SathiCaptain",
+      "description": "Sathi Captain leader profile with coin balance and assignments.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "captain_id": { "type": "string" },
+        "phone": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "coins": { "type": "number" },
+        "created_at": { "type": "string" }
+      },
+      "required": ["id", "name", "captain_id", "phone", "coins"]
+    },
+    "ActivationRecord": {
+      "title": "ActivationRecord",
+      "description": "Dynamic Double ID activation income distribution proof record.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "sathiCaptainId": { "type": "string" },
+        "date": { "type": "string" },
+        "time": { "type": "string" },
+        "studentCoins": { "type": "number" },
+        "captainCoins": { "type": "number" },
+        "status": { "type": "string" }
+      },
+      "required": ["studentId", "status"]
+    },
+    "SubAdmin": {
+      "title": "SubAdmin",
+      "description": "Sub Admin role account credentials, role assignment, coins, suspension status, and login number tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "loginPhone": { "type": "string", "maxLength": 30 },
+        "previousPhones": { "type": "array" },
+        "password": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "maxLength": 30 },
+        "isSuspended": { "type": "boolean" },
+        "coins": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "name", "role", "phone", "password"]
+    },
+    "OuterStoreProduct": {
+      "title": "OuterStoreProduct",
+      "description": "Permanent Outer Store product catalog items with photos, pricing, stock, and description.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 120 },
+        "price": { "type": "number" },
+        "oldPrice": { "type": "number" },
+        "stock": { "type": "string", "maxLength": 50 },
+        "description": { "type": "string" },
+        "image": { "type": "string" },
+        "images": { "type": "array" },
+        "isVisible": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "name", "price", "isVisible"]
+    },
+    "InnerStoreProduct": {
+      "title": "InnerStoreProduct",
+      "description": "Permanent Bhitorer Store (Premium Member Store) product items with member pricing, multi-photos, dynamic size types, delivery areas, and commission rules.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "enum": ["jama", "pant", "watch", "women", "cosmetics"] },
+        "sizeType": { "type": "string", "enum": ["shirt", "pant", "none", "combo"] },
+        "sizes": { "type": "array" },
+        "shirtSizes": { "type": "array" },
+        "pantSizes": { "type": "array" },
+        "noSize": { "type": "boolean" },
+        "selectedSize": { "type": "string", "maxLength": 40 },
+        "regularPrice": { "type": "number" },
+        "oldPrice": { "type": "number" },
+        "memberPrice": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "commissionPercent": { "type": "number" },
+        "earnAmount": { "type": "number" },
+        "stock": { "type": "number" },
+        "rating": { "type": "number" },
+        "quantity": { "type": "number" },
+        "area1Name": { "type": "string", "maxLength": 120 },
+        "area1Charge": { "type": "number" },
+        "area2Name": { "type": "string", "maxLength": 120 },
+        "area2Charge": { "type": "number" },
+        "image": { "type": "string" },
+        "images": { "type": "array" },
+        "description": { "type": "string" },
+        "isVisible": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "name", "category", "regularPrice", "memberPrice", "isVisible"]
+    },
+    "OuterStoreOrder": {
+      "title": "OuterStoreOrder",
+      "description": "Permanent Outer Store customer order records.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 150 },
+        "mobileNumber": { "type": "string", "maxLength": 40 },
+        "trxId": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Pending", "Confirmed", "Shipped", "Delivered", "Returned"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["orderId", "mobileNumber", "status", "createdAt"]
+    },
+    "GlobalFashionOrder": {
+      "title": "GlobalFashionOrder",
+      "description": "Bhitorer Store (Global Fashion Student Store) student order records synced with Control Dashboard.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "customer": { "type": "string", "maxLength": 150 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 300 },
+        "amount": { "type": "string", "maxLength": 64 },
+        "subtotal": { "type": "number" },
+        "deliveryCharge": { "type": "number" },
+        "deliveryArea": { "type": "string", "maxLength": 120 },
+        "paymentMethod": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "maxLength": 64 },
+        "items": { "type": "array" },
+        "date": { "type": "string", "maxLength": 64 },
+        "deliveredAt": { "type": "string" },
+        "returnStatus": { "type": "string", "maxLength": 40 },
+        "returnReason": { "type": "string", "maxLength": 300 },
+        "returnRequestedAt": { "type": "string" },
+        "returnResolvedAt": { "type": "string" },
+        "commissionCancelled": { "type": "boolean" },
+        "commissionSent": { "type": "boolean" },
+        "commissionSentAt": { "type": "string" },
+        "commissionSentDateLabel": { "type": "string", "maxLength": 64 },
+        "commissionSentTaka": { "type": "number" },
+        "commissionSentCoins": { "type": "number" },
+        "commissionSentToStudentId": { "type": "string", "maxLength": 128 },
+        "commissionDeducted": { "type": "boolean" },
+        "commissionDeductedAt": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["orderId", "customer", "status"]
+    },
+    "LiveClass": {
+      "title": "LiveClass",
+      "description": "Per-class realtime Google Meet session state controlled from Teacher Dashboard.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 200 },
+        "meetLink": { "type": "string", "maxLength": 500 },
+        "isLive": { "type": "boolean" },
+        "participantsCount": { "type": "number" },
+        "startedAt": { "type": "string" },
+        "endedAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "startedByTeacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 150 }
+      },
+      "required": ["classId", "meetLink", "isLive"]
+    },
+    "InnerStoreOffer": {
+      "title": "InnerStoreOffer",
+      "description": "Bhitorer Store offers created by Admin and displayed read-only to Students.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 180 },
+        "description": { "type": "string" },
+        "image": { "type": "string" },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "offerFor": { "type": "string", "enum": ["All Students", "Top Sellers"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "title", "startDate", "endDate", "offerFor"]
+    },
+    "ManagerCoinGift": {
+      "title": "ManagerCoinGift",
+      "description": "Coin gifts sent by Manager to Students or Sathi Captains.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "managerId": { "type": "string", "maxLength": 64 },
+        "managerName": { "type": "string", "maxLength": 120 },
+        "recipientType": { "type": "string", "enum": ["STUDENT", "CAPTAIN"] },
+        "recipientId": { "type": "string", "maxLength": 64 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "recipientName": { "type": "string", "maxLength": 120 },
+        "recipientPhone": { "type": "string", "maxLength": 40 },
+        "captainOrTeam": { "type": "string", "maxLength": 120 },
+        "points": { "type": "number" },
+        "managerBalanceBefore": { "type": "number" },
+        "managerBalanceAfter": { "type": "number" },
+        "recipientBalanceBefore": { "type": "number" },
+        "recipientBalanceAfter": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "managerId", "recipientType", "recipientId", "recipientName", "points", "createdAt"]
+    },
+    "HelplineConfig": {
+      "title": "HelplineConfig",
+      "description": "Manager and CEO Helpline contact names and WhatsApp numbers controlled by Admin.",
+      "type": "object",
+      "properties": {
+        "managerName": { "type": "string", "maxLength": 120 },
+        "managerWhatsapp": { "type": "string", "maxLength": 30 },
+        "ceoName": { "type": "string", "maxLength": 120 },
+        "ceoWhatsapp": { "type": "string", "maxLength": 30 },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["managerName", "managerWhatsapp", "ceoName", "ceoWhatsapp"]
+    },
+    "WatchWinAdminBonus": {
+      "title": "WatchWinAdminBonus",
+      "description": "Audit ledger of Admin-granted Watch & Win points and converted Main Coins by Student ID.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "studentDocId": { "type": "string", "maxLength": 128 },
+        "studentUid": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 40 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentPhotoUrl": { "type": "string" },
+        "pointsAdded": { "type": "number" },
+        "mainCoinsAdded": { "type": "number" },
+        "takaEquivalent": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 300 },
+        "givenBy": { "type": "string", "maxLength": 120 },
+        "source": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "studentId", "studentName", "pointsAdded", "mainCoinsAdded", "givenBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/students/{studentId}": {
+      "schema": "Student",
+      "description": "Student records with credentials, status, coins and assigned captain"
+    },
+    "/activations/{activationId}": {
+      "schema": "Activation",
+      "description": "Refer and student activation tracking ledger"
+    },
+    "/activation_history/{historyId}": {
+      "schema": "ActivationRecord",
+      "description": "Dynamic Double ID activation proof ledger"
+    },
+    "/sathi_captains/{captainId}": {
+      "schema": "SathiCaptain",
+      "description": "Sathi Captain profiles"
+    },
+    "/withdrawals/{withdrawalId}": {
+      "schema": "CaptainWithdrawal",
+      "description": "Sathi Captain withdrawal requests"
+    },
+    "/lead_submissions/{leadId}": {
+      "schema": "LeadSubmission",
+      "description": "Student submitted business leads and email records"
+    },
+    "/leads/{leadId}": {
+      "schema": "LeadSubmission",
+      "description": "Client-facing business leads and email records"
+    },
+    "/app_counter/{counterId}": {
+      "schema": "AppCounter",
+      "description": "Sequential numerical counters including student_count"
+    },
+    "/admins/{adminId}": {
+      "schema": "Admin",
+      "description": "Authorized administrator records"
+    },
+    "/courses/{courseId}": {
+      "schema": "Course",
+      "description": "Academy course catalog items"
+    },
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Collection of social arcade users with virtual coin balances"
+    },
+    "/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "Credit and debit ledger records for passbook"
+    },
+    "/passbook/{passbookId}": {
+      "schema": "PassbookEntry",
+      "description": "Coin passbook credit and debit records"
+    },
+    "/paymentRequests/{requestId}": {
+      "schema": "PaymentRequest",
+      "description": "Deposit and withdrawal requests awaiting admin approval"
+    },
+    "/settings/{settingId}": {
+      "schema": "Setting",
+      "description": "Global application configuration documents"
+    },
+    "/app_settings/{configId}": {
+      "schema": "ReferralConfig",
+      "description": "App settings including referral configuration, home banner, and helpline control"
+    },
+    "/admin_logs/{logId}": {
+      "schema": "AdminLog",
+      "description": "Security audit trails for password changes and admin operations"
+    },
+    "/whatsapp_logs/{logId}": {
+      "schema": "WhatsAppLog",
+      "description": "Logs for automated WhatsApp messages"
+    },
+    "/sub_admins/{subAdminId}": {
+      "schema": "SubAdmin",
+      "description": "Sub Admin role accounts including Control IDs"
+    },
+    "/outer_store_products/{productId}": {
+      "schema": "OuterStoreProduct",
+      "description": "Permanent Outer Store product records synced with Control Dashboard"
+    },
+    "/inner_store_products/{productId}": {
+      "schema": "InnerStoreProduct",
+      "description": "Permanent Bhitorer Store product records synced with Control Dashboard and Student Store"
+    },
+    "/outer_store_orders/{orderId}": {
+      "schema": "OuterStoreOrder",
+      "description": "Permanent Outer Store customer orders"
+    },
+    "/global_fashion_orders/{orderId}": {
+      "schema": "GlobalFashionOrder",
+      "description": "Permanent Bhitorer Store student order records synced with Control Dashboard"
+    },
+    "/liveClasses/{classId}": {
+      "schema": "LiveClass",
+      "description": "Per-class realtime Google Meet links started and ended by Teacher"
+    },
+    "/inner_store_offers/{offerId}": {
+      "schema": "InnerStoreOffer",
+      "description": "Permanent Bhitorer Store promotional offers managed by Control Dashboard"
+    },
+    "/manager_coin_gifts/{giftId}": {
+      "schema": "ManagerCoinGift",
+      "description": "Coin gift transfers sent by Manager to Students or Sathi Captains"
+    },
+    "/watch_win_admin_bonuses/{bonusId}": {
+      "schema": "WatchWinAdminBonus",
+      "description": "Admin-granted Watch & Win points and converted Main Coin bonus records"
+    }
+  }
+}
