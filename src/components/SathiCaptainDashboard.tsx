@@ -2490,22 +2490,4 @@ export const SathiCaptainDashboard: React.FC<SathiCaptainDashboardProps> = ({
             )}
           </section>
         )}
-
-      </main>
-
-      <CreateStudentIdModal
-        isOpen={showCreateStudentModal}
-        onClose={() => setShowCreateStudentModal(false)}
-        defaultReferrerId={captainId}
-        createdByLabel={`Sathi Captain (${captainId})`}
-      />
-
-      <PendingStudentsActivationModal
-        isOpen={showPendingActivationModal}
-        onClose={() => setShowPendingActivationModal(false)}
-        actorLabel={`Sathi Captain (${captainId})`}
-        usersList={users}
-      />
-    </div>
-  );
-};
+      
