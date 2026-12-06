@@ -2484,3 +2484,12 @@ export const SathiCaptainDashboard: React.FC<SathiCaptainDashboardProps> = ({
                         </tr>
                       );
                     }
+                    </tbody>
+                   </table>
+                  </div>
+                 })
+                  </section>
+                 </main>
+                </div>
+                );
+               }
