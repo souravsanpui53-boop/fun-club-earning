@@ -11,6 +11,8 @@ import {
   addDebit,
   addTransaction,
   createPaymentRequest,
+  getCachedAppSettings,
+  subscribeToSettings,
   updateUserCoinsFirestore,
 } from "../lib/firebase";
 import { playSound } from "../lib/sound";
@@ -75,7 +77,7 @@ export default function StudentWithdrawalClean({
   const resolvedStudentId =
     studentId ||
     localStorage.getItem("fun_club_student_id") ||
-    (userId?.startsWith("STU-") ? userId : "STU-00003");
+    (userId?.startsWith("STU-") ? userId : "");
 
   const [coinsInput, setCoinsInput] = useState<string>("1000");
   const [method, setMethod] = useState<string>("");
@@ -88,7 +90,9 @@ export default function StudentWithdrawalClean({
 
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const [withdrawConfig] = useState(() => {
+  const [withdrawConfig, setWithdrawConfig] = useState(() => {
+    const cached = getCachedAppSettings().withdrawConfig;
+    if (cached) return cached;
     try {
       const saved = localStorage.getItem("withdrawConfig");
       if (saved) return JSON.parse(saved);
@@ -97,6 +101,15 @@ export default function StudentWithdrawalClean({
     }
     return { enable: true };
   });
+
+  useEffect(() => {
+    const unsub = subscribeToSettings((settings) => {
+      if (settings.withdrawConfig) {
+        setWithdrawConfig(settings.withdrawConfig);
+      }
+    });
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {

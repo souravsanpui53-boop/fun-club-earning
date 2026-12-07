@@ -344,6 +344,14 @@ export interface AppSettings {
   nagadNumber: string;
   phonePeUpi: string;
   visibleGames: string[];
+  withdrawConfig?: {
+    enable: boolean;
+    minWithdrawal: number;
+    pendingFee: number;
+    feeType: string;
+    feeText: string;
+    dailyLimit: number;
+  };
   updatedAt?: string;
 }
 
@@ -354,22 +362,41 @@ export interface BannerConfig {
   createdAt?: string;
 }
 
+const REFERRAL_CONFIG_CACHE_KEY = 'fc_referral_config_cache_v1';
+const COMMUNITY_CONFIG_CACHE_KEY = 'fc_community_config_cache_v1';
+const SETTINGS_CACHE_KEY = 'fc_app_settings_cache_v1';
 
 export function subscribeToReferralConfig(onUpdate: (config: ReferralConfig) => void) {
-  return onSnapshot(doc(db, 'app_settings', 'referral_config'), (snap) => {
-    if (snap.exists()) {
-      onUpdate(snap.data() as ReferralConfig);
-    } else {
-      onUpdate(DEFAULT_REFERRAL_CONFIG);
+  return onSnapshot(
+    doc(db, 'app_settings', 'referral_config'),
+    (snap) => {
+      if (snap.exists()) {
+        const cfg = { ...DEFAULT_REFERRAL_CONFIG, ...(snap.data() as Partial<ReferralConfig>) };
+        try {
+          localStorage.setItem(REFERRAL_CONFIG_CACHE_KEY, JSON.stringify(cfg));
+        } catch {}
+        onUpdate(cfg);
+      } else {
+        onUpdate(DEFAULT_REFERRAL_CONFIG);
+      }
+    },
+    (err) => {
+      console.warn('subscribeToReferralConfig warn:', err);
+      try {
+        const cached = localStorage.getItem(REFERRAL_CONFIG_CACHE_KEY);
+        if (cached) {
+          onUpdate({ ...DEFAULT_REFERRAL_CONFIG, ...JSON.parse(cached) });
+          return;
+        }
+      } catch {}
     }
-  });
+  );
 }
 
 export async function updateReferralConfigFirestore(config: Partial<ReferralConfig>) {
   const path = 'app_settings/referral_config';
   try {
     await setDoc(doc(db, 'app_settings', 'referral_config'), {
-      ...DEFAULT_REFERRAL_CONFIG,
       ...config,
       updatedAt: new Date().toISOString()
     }, { merge: true });
@@ -379,20 +406,36 @@ export async function updateReferralConfigFirestore(config: Partial<ReferralConf
 }
 
 export function subscribeToCommunityConfig(onUpdate: (config: CommunityLandingConfig) => void) {
-  return onSnapshot(doc(db, 'app_settings', 'community_config'), (snap) => {
-    if (snap.exists()) {
-      onUpdate(snap.data() as CommunityLandingConfig);
-    } else {
-      onUpdate(DEFAULT_COMMUNITY_CONFIG);
+  return onSnapshot(
+    doc(db, 'app_settings', 'community_config'),
+    (snap) => {
+      if (snap.exists()) {
+        const cfg = { ...DEFAULT_COMMUNITY_CONFIG, ...(snap.data() as Partial<CommunityLandingConfig>) };
+        try {
+          localStorage.setItem(COMMUNITY_CONFIG_CACHE_KEY, JSON.stringify(cfg));
+        } catch {}
+        onUpdate(cfg);
+      } else {
+        onUpdate(DEFAULT_COMMUNITY_CONFIG);
+      }
+    },
+    (err) => {
+      console.warn('subscribeToCommunityConfig warn:', err);
+      try {
+        const cached = localStorage.getItem(COMMUNITY_CONFIG_CACHE_KEY);
+        if (cached) {
+          onUpdate({ ...DEFAULT_COMMUNITY_CONFIG, ...JSON.parse(cached) });
+          return;
+        }
+      } catch {}
     }
-  });
+  );
 }
 
 export async function updateCommunityConfigFirestore(config: Partial<CommunityLandingConfig>) {
   const path = 'app_settings/community_config';
   try {
     await setDoc(doc(db, 'app_settings', 'community_config'), {
-      ...DEFAULT_COMMUNITY_CONFIG,
       ...config,
       updatedAt: new Date().toISOString()
     }, { merge: true });
@@ -562,9 +605,6 @@ let initialSeedAttempted = false;
 export async function seedInitialDataIfEmpty() {
   if (initialSeedAttempted) return;
   initialSeedAttempted = true;
-  try {
-    if (localStorage.getItem('fc_initial_seed_done_v1') === '1') return;
-  } catch {}
 
   const counterPath = 'app_counter';
   try {
@@ -576,7 +616,7 @@ export async function seedInitialDataIfEmpty() {
       });
     }
   } catch (error) {
-    console.warn("Could not seed app_counter automatically:", error);
+    console.warn("Could not check/init app_counter:", error);
   }
 
   const settingsPath = 'settings';
@@ -589,12 +629,8 @@ export async function seedInitialDataIfEmpty() {
       });
     }
   } catch (error) {
-    console.warn("Could not seed settings automatically:", error);
+    console.warn("Could not check/init settings:", error);
   }
-
-  try {
-    localStorage.setItem('fc_initial_seed_done_v1', '1');
-  } catch {}
 }
 
 // Wipe function disabled permanently to preserve all user and system data
@@ -719,7 +755,17 @@ export function subscribeToUsers(onUpdate: (users: ArcadeUser[]) => void, onErro
   );
 }
 
-// Subscribe to global settings
+// Subscribe to global settings (Firestore is single source of truth)
+export function getCachedAppSettings(): AppSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_CACHE_KEY);
+    if (raw) {
+      return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    }
+  } catch {}
+  return DEFAULT_SETTINGS;
+}
+
 export function subscribeToSettings(onUpdate: (settings: AppSettings) => void) {
   const path = 'settings';
   return onSnapshot(
@@ -727,24 +773,29 @@ export function subscribeToSettings(onUpdate: (settings: AppSettings) => void) {
     (snap) => {
       if (snap.exists()) {
         const data = snap.data() as AppSettings;
-        onUpdate({
-          dailyBonus: data.dailyBonus ?? 1700,
-          welcomeBonus: data.welcomeBonus ?? 1000,
-          referralBonusPoints: data.referralBonusPoints ?? 10,
-          depositRate: data.depositRate ?? 10,
-          bkashNumber: data.bkashNumber ?? '01712345678',
-          nagadNumber: data.nagadNumber ?? '01812345678',
-          phonePeUpi: data.phonePeUpi ?? 'funclub.arcade@ybl',
-          visibleGames: data.visibleGames ?? DEFAULT_VISIBLE_GAMES,
+        const resolved: AppSettings = {
+          dailyBonus: data.dailyBonus ?? DEFAULT_SETTINGS.dailyBonus,
+          welcomeBonus: data.welcomeBonus ?? DEFAULT_SETTINGS.welcomeBonus,
+          referralBonusPoints: data.referralBonusPoints ?? DEFAULT_SETTINGS.referralBonusPoints,
+          depositRate: data.depositRate ?? DEFAULT_SETTINGS.depositRate,
+          bkashNumber: data.bkashNumber ?? DEFAULT_SETTINGS.bkashNumber,
+          nagadNumber: data.nagadNumber ?? DEFAULT_SETTINGS.nagadNumber,
+          phonePeUpi: data.phonePeUpi ?? DEFAULT_SETTINGS.phonePeUpi,
+          visibleGames: Array.isArray(data.visibleGames) ? data.visibleGames : DEFAULT_VISIBLE_GAMES,
+          withdrawConfig: data.withdrawConfig,
           updatedAt: data.updatedAt
-        });
+        };
+        try {
+          localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(resolved));
+        } catch {}
+        onUpdate(resolved);
       } else {
-        onUpdate(DEFAULT_SETTINGS);
+        onUpdate(getCachedAppSettings());
       }
     },
     (err) => {
-      console.warn("Settings subscription fallback to default:", err);
-      onUpdate(DEFAULT_SETTINGS);
+      console.warn("Settings subscription warn, using cached:", err);
+      onUpdate(getCachedAppSettings());
     }
   );
 }
@@ -2227,12 +2278,11 @@ export function subscribeToWatchAndWinAdminBonuses(
   );
 }
 
-// Update settings in Firestore
+// Update settings in Firestore (merge only changed Admin fields; never overwrite existing Admin config with defaults)
 export async function updateSettingsFirestore(settings: Partial<AppSettings>) {
   const path = 'settings/app_config';
   try {
     await setDoc(doc(db, 'settings', 'app_config'), {
-      ...DEFAULT_SETTINGS,
       ...settings,
       updatedAt: new Date().toISOString()
     }, { merge: true });
@@ -2390,7 +2440,76 @@ export const addDebit = async (
   }
 };
 
-export function subscribeToUserTransactions(userId: string, onUpdate: (txs: TransactionRecord[]) => void) {
+export function subscribeToUserTransactions(
+  userId: string,
+  onUpdate: (txs: TransactionRecord[]) => void,
+  studentId?: string
+) {
+  const cleanUid = String(userId || '').trim();
+  const cleanStu = String(studentId || '').trim();
+  const ownIdsLower = new Set<string>();
+  [cleanUid, cleanStu].forEach((val) => {
+    if (!val) return;
+    ownIdsLower.add(val.toLowerCase());
+    if (/^STU-?\d+$/i.test(val)) {
+      const digits = val.replace(/^STU-?/i, '');
+      ownIdsLower.add(`stu-${digits}`);
+      ownIdsLower.add(`stu${digits}`);
+    }
+  });
+  if (ownIdsLower.has('stu-00003') || ownIdsLower.has('sourav_stu_00003')) {
+    ownIdsLower.add('stu-00003');
+    ownIdsLower.add('sourav_stu_00003');
+    ownIdsLower.add('user_sourav_00003');
+  }
+
+  const belongsToStudent = (raw: any): boolean => {
+    if (!raw || typeof raw !== 'object' || ownIdsLower.size === 0) return false;
+    const category = String(raw.category || '').trim().toLowerCase();
+    const titleLower = String(raw.title || '').trim().toLowerCase();
+    const recipientType = String(raw.recipientType || '').trim().toUpperCase();
+    const capId = String(raw.captain_id || raw.captainId || '').trim().toLowerCase();
+    const subAdminId = String(raw.subAdminId || '').trim().toLowerCase();
+    const docUserId = String(raw.userId || '').trim().toLowerCase();
+    const docStudentId = String(raw.studentId || raw.stuId || '').trim().toLowerCase();
+
+    if (
+      category === 'captain_activation' ||
+      recipientType === 'CAPTAIN' ||
+      titleLower.includes('sathi captain activation income')
+    ) {
+      return Boolean(
+        (docUserId && ownIdsLower.has(docUserId)) ||
+        (capId && ownIdsLower.has(capId))
+      );
+    }
+
+    if (subAdminId) {
+      return Boolean(docUserId && ownIdsLower.has(docUserId));
+    }
+
+    if (docUserId && ownIdsLower.has(docUserId)) return true;
+    if (docStudentId && ownIdsLower.has(docStudentId)) {
+      if (
+        docUserId &&
+        !ownIdsLower.has(docUserId) &&
+        (docUserId.startsWith('sc') ||
+          docUserId.startsWith('cap') ||
+          docUserId.startsWith('mgr') ||
+          docUserId.startsWith('tch'))
+      ) {
+        return false;
+      }
+      return true;
+    }
+    return false;
+  };
+
+  if (ownIdsLower.size === 0) {
+    onUpdate([]);
+    return () => {};
+  }
+
   const path = 'transactions';
   return onSnapshot(
     collection(db, path),
@@ -2398,18 +2517,20 @@ export function subscribeToUserTransactions(userId: string, onUpdate: (txs: Tran
       const list: TransactionRecord[] = [];
       snapshot.forEach((d) => {
         const raw = d.data();
-        if (raw.userId === userId || raw.stuId === userId) {
+        if (belongsToStudent(raw)) {
           const createdAtStr = raw.createdAt?.toDate 
             ? raw.createdAt.toDate().toISOString() 
             : (typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString());
           list.push({
             id: d.id,
-            userId: raw.userId || userId,
+            userId: raw.userId || '',
+            studentId: raw.studentId || raw.stuId || '',
+            stuId: raw.stuId || raw.studentId || '',
             type: raw.type === 'REFERRAL_ACTIVATION_BONUS' ? 'credit' : (raw.type || 'credit'),
             category: raw.category || 'referral_reward',
             amount: raw.amount || 0,
             title: raw.title || (raw.type === 'REFERRAL_ACTIVATION_BONUS' ? 'Referral Reward (1,600 Coins)' : 'Transaction'),
-            description: raw.description || raw.message || 'Referral activation reward credited',
+            description: raw.description || raw.message || '',
             status: raw.status || 'completed',
             createdAt: createdAtStr
           } as TransactionRecord);
@@ -2422,8 +2543,17 @@ export function subscribeToUserTransactions(userId: string, onUpdate: (txs: Tran
       console.warn("Transaction subscription failed, using local storage:", err);
       try {
         const stored = localStorage.getItem('fun_club_local_txs');
-        if (stored) onUpdate(JSON.parse(stored));
-      } catch (e) {}
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            onUpdate(parsed.filter((item) => belongsToStudent(item)));
+            return;
+          }
+        }
+        onUpdate([]);
+      } catch (e) {
+        onUpdate([]);
+      }
     }
   );
 }
@@ -4452,35 +4582,101 @@ export function subscribeToAdminLogs(onUpdate: (logs: AdminLogRecord[]) => void)
 // COURSES MANAGEMENT (Firestore Collection: "courses")
 // ----------------------------------------------------
 
+const COURSES_CACHE_KEY = 'fc_courses_firestore_cache_v1';
 let coursesSeedAttempted = false;
+let cachedCoursesList: CourseDefinition[] | null = null;
 
+function sortCoursesByDefaultOrder(list: CourseDefinition[]): CourseDefinition[] {
+  const orderMap = new Map(ALL_COURSES.map((c, idx) => [c.id, idx]));
+  return [...list].sort((a, b) => {
+    const idxA = orderMap.has(a.id) ? orderMap.get(a.id)! : Number.MAX_SAFE_INTEGER;
+    const idxB = orderMap.has(b.id) ? orderMap.get(b.id)! : Number.MAX_SAFE_INTEGER;
+    if (idxA !== idxB) return idxA - idxB;
+    const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    return timeA - timeB;
+  });
+}
+
+export function getCachedCoursesList(): CourseDefinition[] {
+  if (cachedCoursesList && cachedCoursesList.length > 0) {
+    return cachedCoursesList;
+  }
+  try {
+    const raw = localStorage.getItem(COURSES_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        cachedCoursesList = parsed;
+        return parsed;
+      }
+    }
+  } catch {}
+  return [];
+}
+
+/**
+ * One-time Firestore-guarded initialization ONLY.
+ * Uses Firestore sentinel `app_settings/courses_seed_meta` so deleted/hidden courses are NEVER re-seeded
+ * across browsers, refreshes, or future days.
+ */
 export async function seedInitialCoursesIfEmpty() {
   if (coursesSeedAttempted) return;
   coursesSeedAttempted = true;
   try {
-    if (localStorage.getItem('fc_courses_seed_done_v2') === '1') return;
-  } catch {}
-  const path = 'courses';
-  try {
-    const snap = await getDocs(collection(db, path));
-    const existingIds = new Set(snap.docs.map((d) => d.id));
-    for (const course of ALL_COURSES) {
-      if (!existingIds.has(course.id)) {
-        await setDoc(doc(db, path, course.id), {
+    const metaRef = doc(db, 'app_settings', 'courses_seed_meta');
+    const metaSnap = await getDoc(metaRef);
+    const metaData = metaSnap.exists() ? metaSnap.data() : null;
+
+    // Already initialized with Global Fashion House — never touch courses again
+    if (metaData?.seeded === true && metaData?.gfhInitialized === true) {
+      return;
+    }
+
+    const coursesSnap = await getDocs(collection(db, 'courses'));
+    const nowIso = new Date().toISOString();
+
+    if (coursesSnap.empty && !metaData?.seeded) {
+      // Brand new empty database: seed initial defaults once
+      for (const course of ALL_COURSES) {
+        await setDoc(doc(db, 'courses', course.id), {
           ...course,
           isActive: true,
           pricePoints: course.pricePoints || 0,
           videoUrl: course.videoUrl || '',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
+          createdAt: nowIso,
+          updatedAt: nowIso,
         });
       }
+    } else if (!metaData?.gfhInitialized) {
+      // Existing DB: only add global_fashion_house once if not already present (never touch any other courses)
+      const gfhDef = ALL_COURSES.find((c) => c.id === 'global_fashion_house');
+      if (gfhDef) {
+        const gfhSnap = await getDoc(doc(db, 'courses', 'global_fashion_house'));
+        if (!gfhSnap.exists()) {
+          await setDoc(doc(db, 'courses', 'global_fashion_house'), {
+            ...gfhDef,
+            isActive: true,
+            pricePoints: gfhDef.pricePoints || 0,
+            videoUrl: gfhDef.videoUrl || '',
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          });
+        }
+      }
     }
-    try {
-      localStorage.setItem('fc_courses_seed_done_v2', '1');
-    } catch {}
+
+    await setDoc(
+      metaRef,
+      {
+        seeded: true,
+        gfhInitialized: true,
+        updatedAt: nowIso,
+      },
+      { merge: true }
+    );
   } catch (error) {
-    console.warn("Could not seed courses automatically:", error);
+    console.warn("Courses init check warn:", error);
   }
 }
 
@@ -4489,51 +4685,30 @@ export function subscribeToCourses(onUpdate: (courses: CourseDefinition[]) => vo
   return onSnapshot(
     collection(db, path),
     (snapshot) => {
-      if (snapshot.empty) {
-        // Trigger auto-seed once if collection is currently empty
-        seedInitialCoursesIfEmpty();
-        onUpdate(ALL_COURSES.map(c => ({ ...c, isActive: true })));
-        return;
-      }
       const coursesList: CourseDefinition[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data() as CourseDefinition;
         coursesList.push({
           ...data,
           id: docSnap.id,
-          isActive: data.isActive !== false
+          isActive: data.isActive !== false,
         });
       });
 
-      // Seed missing default courses at most once per session
-      if (coursesList.length < ALL_COURSES.length && !coursesSeedAttempted) {
-        seedInitialCoursesIfEmpty();
-      }
+      const sorted = sortCoursesByDefaultOrder(coursesList);
+      cachedCoursesList = sorted;
+      try {
+        localStorage.setItem(COURSES_CACHE_KEY, JSON.stringify(sorted));
+      } catch {}
 
-      // Merge missing default courses so all 3 categories (Islamic, Freelancing, Language) always show immediately
-      const existingMap = new Map(coursesList.map(c => [c.id, c]));
-      ALL_COURSES.forEach(c => {
-        if (!existingMap.has(c.id)) {
-          existingMap.set(c.id, { ...c, isActive: true });
-        }
-      });
-      const finalCourses = Array.from(existingMap.values());
-
-      const orderMap = new Map(ALL_COURSES.map((c, idx) => [c.id, idx]));
-      finalCourses.sort((a, b) => {
-        const idxA = orderMap.has(a.id) ? orderMap.get(a.id)! : Number.MAX_SAFE_INTEGER;
-        const idxB = orderMap.has(b.id) ? orderMap.get(b.id)! : Number.MAX_SAFE_INTEGER;
-        if (idxA !== idxB) return idxA - idxB;
-        const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return timeA - timeB;
-      });
-
-      onUpdate(finalCourses);
+      onUpdate(sorted);
     },
     (err) => {
-      console.warn("subscribeToCourses error, using static fallback:", err);
-      onUpdate(ALL_COURSES.map(c => ({ ...c, isActive: true })));
+      console.warn("subscribeToCourses snapshot error:", err);
+      const cached = getCachedCoursesList();
+      if (cached.length > 0) {
+        onUpdate(cached);
+      }
     }
   );
 }
@@ -10477,6 +10652,28 @@ export function isActiveControlIdGFC001(): boolean {
   }
 }
 
+// Allows any authenticated Global Fashion Control ID (up to the 2 provisioned Control IDs)
+export function isActiveGlobalFashionControlId(): boolean {
+  if (isActiveControlIdGFC001()) return true;
+  try {
+    const userRole = String(localStorage.getItem('userRole') || '').trim().toLowerCase();
+    if (
+      userRole !== 'global fashion control id' &&
+      userRole !== 'global_fashion_control'
+    ) {
+      return false;
+    }
+    const raw = localStorage.getItem('subadmin_user');
+    if (!raw) return false;
+    const u = JSON.parse(raw);
+    if (!u || typeof u !== 'object') return false;
+    const role = String(u.role || '').trim().toLowerCase();
+    return role === 'global fashion control id' || role === 'global_fashion_control';
+  } catch {
+    return false;
+  }
+}
+
 // ====================================================
 // LIVE CLASSES (PER-CLASS REALTIME GOOGLE MEET SYSTEM)
 // ====================================================
@@ -11115,6 +11312,130 @@ export async function sendManagerCoinGiftFirestore(params: {
 
   return resultRecord;
 }
+
+// ----------------------------------------------------
+// TRAINING CLASS CONFIG (Firestore: app_settings/training_config)
+// Permanent single source of truth for Training Class schedule, Meet link, Logo, and ON/OFF
+// ----------------------------------------------------
+
+export interface TrainingConfig {
+  t1: string;
+  t2: string;
+  t3: string;
+  meetLink: string;
+  logoUrl: string;
+  isActive: boolean;
+  updatedAt?: string;
+}
+
+export const DEFAULT_TRAINING_CONFIG: TrainingConfig = {
+  t1: '10:00 AM - 11:00 AM',
+  t2: '11:00 AM - 12:00 PM',
+  t3: '4:00 PM - 5:00 PM',
+  meetLink: 'https://meet.google.com/abc-defg-hij',
+  logoUrl: 'FUNCLUB_logo.png',
+  isActive: true,
+};
+
+const TRAINING_CONFIG_CACHE_KEY = 'fc_training_config_cache_v1';
+
+export function getCachedTrainingConfig(): TrainingConfig {
+  try {
+    const raw = localStorage.getItem(TRAINING_CONFIG_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        t1: String(parsed?.t1 || DEFAULT_TRAINING_CONFIG.t1),
+        t2: String(parsed?.t2 || DEFAULT_TRAINING_CONFIG.t2),
+        t3: String(parsed?.t3 || DEFAULT_TRAINING_CONFIG.t3),
+        meetLink: String(parsed?.meetLink ?? DEFAULT_TRAINING_CONFIG.meetLink),
+        logoUrl: String(parsed?.logoUrl || DEFAULT_TRAINING_CONFIG.logoUrl),
+        isActive: parsed?.isActive !== false,
+        updatedAt: parsed?.updatedAt,
+      };
+    }
+  } catch {}
+  return { ...DEFAULT_TRAINING_CONFIG };
+}
+
+export function subscribeToTrainingConfig(
+  onUpdate: (config: TrainingConfig) => void
+): () => void {
+  const docRef = doc(db, 'app_settings', 'training_config');
+  return onSnapshot(
+    docRef,
+    (snap) => {
+      if (snap.exists()) {
+        const d = snap.data() as Partial<TrainingConfig>;
+        const resolved: TrainingConfig = {
+          t1: typeof d.t1 === 'string' && d.t1.trim() ? d.t1 : DEFAULT_TRAINING_CONFIG.t1,
+          t2: typeof d.t2 === 'string' && d.t2.trim() ? d.t2 : DEFAULT_TRAINING_CONFIG.t2,
+          t3: typeof d.t3 === 'string' && d.t3.trim() ? d.t3 : DEFAULT_TRAINING_CONFIG.t3,
+          meetLink: typeof d.meetLink === 'string' ? d.meetLink : DEFAULT_TRAINING_CONFIG.meetLink,
+          logoUrl: typeof d.logoUrl === 'string' && d.logoUrl.trim() ? d.logoUrl : DEFAULT_TRAINING_CONFIG.logoUrl,
+          isActive: d.isActive !== false,
+          updatedAt: d.updatedAt,
+        };
+        try {
+          localStorage.setItem(TRAINING_CONFIG_CACHE_KEY, JSON.stringify(resolved));
+        } catch {}
+        onUpdate(resolved);
+      } else {
+        onUpdate(getCachedTrainingConfig());
+      }
+    },
+    (err) => {
+      console.warn('subscribeToTrainingConfig warn:', err);
+      onUpdate(getCachedTrainingConfig());
+    }
+  );
+}
+
+export async function updateTrainingConfigFirestore(
+  partial: Partial<TrainingConfig>
+): Promise<TrainingConfig> {
+  const path = 'app_settings/training_config';
+  const docRef = doc(db, 'app_settings', 'training_config');
+  const nowIso = new Date().toISOString();
+
+  let base = getCachedTrainingConfig();
+  try {
+    const existingSnap = await getDoc(docRef);
+    if (existingSnap.exists()) {
+      const d = existingSnap.data() as Partial<TrainingConfig>;
+      base = {
+        t1: typeof d.t1 === 'string' && d.t1.trim() ? d.t1 : base.t1,
+        t2: typeof d.t2 === 'string' && d.t2.trim() ? d.t2 : base.t2,
+        t3: typeof d.t3 === 'string' && d.t3.trim() ? d.t3 : base.t3,
+        meetLink: typeof d.meetLink === 'string' ? d.meetLink : base.meetLink,
+        logoUrl: typeof d.logoUrl === 'string' && d.logoUrl.trim() ? d.logoUrl : base.logoUrl,
+        isActive: d.isActive !== false,
+      };
+    }
+  } catch {}
+
+  const nextConfig: TrainingConfig = {
+    t1: partial.t1 !== undefined ? String(partial.t1).trim() || base.t1 : base.t1,
+    t2: partial.t2 !== undefined ? String(partial.t2).trim() || base.t2 : base.t2,
+    t3: partial.t3 !== undefined ? String(partial.t3).trim() || base.t3 : base.t3,
+    meetLink: partial.meetLink !== undefined ? String(partial.meetLink).trim() : base.meetLink,
+    logoUrl: partial.logoUrl !== undefined ? String(partial.logoUrl).trim() || base.logoUrl : base.logoUrl,
+    isActive: partial.isActive !== undefined ? Boolean(partial.isActive) : base.isActive,
+    updatedAt: nowIso,
+  };
+
+  try {
+    await setDoc(docRef, nextConfig, { merge: true });
+    try {
+      localStorage.setItem(TRAINING_CONFIG_CACHE_KEY, JSON.stringify(nextConfig));
+    } catch {}
+    return nextConfig;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+    throw err;
+  }
+}
+
 
 
 

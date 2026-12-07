@@ -35,6 +35,7 @@ export interface PassbookItem {
 interface CoinPassbookLedgerProps {
   userId: string;
   studentId?: string;
+  currentBalance?: number;
   initialTransactions?: TransactionRecord[];
   onClose?: () => void;
 }
@@ -42,6 +43,7 @@ interface CoinPassbookLedgerProps {
 export default function CoinPassbookLedger({ 
   userId, 
   studentId: propStudentId, 
+  currentBalance,
   initialTransactions = [], 
   onClose 
 }: CoinPassbookLedgerProps) {
@@ -50,82 +52,210 @@ export default function CoinPassbookLedger({
   const [transactions, setTransactions] = useState<PassbookItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [userProfile, setUserProfile] = useState<ArcadeUser | null>(null);
+  const [resolvedDocId, setResolvedDocId] = useState<string>("");
 
-  // 1. Resolve User Document & Listen for live profile
+  // 1. Resolve User Document & Listen for live profile of ONLY the logged-in user
   useEffect(() => {
-    if (!userId) return;
+    setUserProfile(null);
+    setResolvedDocId("");
+    setTransactions([]);
+
+    const cleanUid = String(userId || "").trim();
+    const cleanStuProp = String(propStudentId || "").trim();
+    if (!cleanUid && !cleanStuProp) {
+      setLoading(false);
+      return;
+    }
 
     let unsubUserDoc: (() => void) | null = null;
+    let cancelled = false;
 
     const resolveAndListen = async () => {
-      let targetDocId = userId;
+      let targetDocId = cleanUid;
 
-      if (userId.startsWith('STU-') || userId.startsWith('STU')) {
+      if (cleanUid) {
         try {
-          const q = query(collection(db, 'users'), where('studentId', '==', userId));
-          const snap = await getDocs(q);
-          if (!snap.empty) {
-            targetDocId = snap.docs[0].id;
+          const directSnap = await getDoc(doc(db, "users", cleanUid));
+          if (directSnap.exists()) {
+            targetDocId = directSnap.id;
           } else {
-            const q2 = query(collection(db, 'users'), where('stuId', '==', userId));
-            const snap2 = await getDocs(q2);
-            if (!snap2.empty) targetDocId = snap2.docs[0].id;
+            targetDocId = "";
           }
-        } catch (e) {}
+        } catch {
+          targetDocId = "";
+        }
       }
 
+      if (!targetDocId) {
+        const lookupStu = (cleanStuProp || (cleanUid.toUpperCase().startsWith("STU") ? cleanUid : "")).trim().toUpperCase();
+        if (lookupStu) {
+          try {
+            const q = query(collection(db, "users"), where("studentId", "==", lookupStu));
+            const snap = await getDocs(q);
+            if (!snap.empty) {
+              targetDocId = snap.docs[0].id;
+            } else {
+              const q2 = query(collection(db, "users"), where("stuId", "==", lookupStu));
+              const snap2 = await getDocs(q2);
+              if (!snap2.empty) targetDocId = snap2.docs[0].id;
+            }
+          } catch {}
+        }
+      }
+
+      if (!targetDocId && cleanUid) {
+        targetDocId = cleanUid;
+      }
+
+      if (cancelled || !targetDocId) return;
+      setResolvedDocId(targetDocId);
+
       try {
-        const uRef = doc(db, 'users', targetDocId);
-        unsubUserDoc = onSnapshot(uRef, (snap) => {
-          if (snap.exists()) {
-            setUserProfile(snap.data() as ArcadeUser);
+        const uRef = doc(db, "users", targetDocId);
+        unsubUserDoc = onSnapshot(
+          uRef,
+          (snap) => {
+            if (cancelled) return;
+            if (snap.exists()) {
+              setUserProfile({ id: snap.id, ...(snap.data() as any) } as ArcadeUser);
+            }
+          },
+          (err) => {
+            console.warn("User doc snapshot error:", err);
           }
-        }, (err) => {
-          console.warn('User doc snapshot error:', err);
-        });
+        );
       } catch (e) {
-        console.warn('Error setting up user doc listener:', e);
+        console.warn("Error setting up user doc listener:", e);
       }
     };
 
     resolveAndListen();
 
     return () => {
+      cancelled = true;
       if (unsubUserDoc) unsubUserDoc();
     };
-  }, [userId]);
+  }, [userId, propStudentId]);
 
-  // 2. Fetch and Subscribe to transactions & passbook collections
+  // 2. Fetch and Subscribe ONLY to currently logged-in student's transactions & passbook records
   useEffect(() => {
-    if (!userId) return;
+    const cleanUid = String(userId || "").trim();
+    const cleanStuProp = String(propStudentId || "").trim();
+
+    if (!cleanUid && !cleanStuProp) {
+      setTransactions([]);
+      setLoading(false);
+      return;
+    }
 
     let isMounted = true;
     setLoading(true);
+    setTransactions([]);
 
-    const docId = userId;
-    const stuId = propStudentId || userProfile?.studentId || (userProfile as any)?.stuId || (userId.startsWith('STU-') ? userId : 'STU-00003');
-
-    const candidateIds = Array.from(new Set([
-      docId,
-      stuId,
-      'STU-00003',
-      'sourav_stu_00003',
-      'user_sourav_00003',
+    const rawOwnIds = [
+      cleanUid,
+      resolvedDocId,
+      cleanStuProp,
       userProfile?.uid,
+      (userProfile as any)?.id,
       userProfile?.studentId,
-      userProfile?.stuId
-    ].filter(Boolean) as string[]));
+      (userProfile as any)?.stuId,
+    ]
+      .map((v) => String(v || "").trim())
+      .filter((v) => Boolean(v) && v.toLowerCase() !== "undefined" && v.toLowerCase() !== "null");
 
-    const txItemsMap = new Map<string, PassbookItem>();
+    const candidateIdsSet = new Set<string>();
+    const ownIdsLowerSet = new Set<string>();
 
-    const parseItem = (docIdStr: string, d: any, source: string): PassbookItem => {
-      const rawType = String(d.type || d.category || '').toLowerCase();
-      const isDebit = 
-        rawType === 'debit' || 
-        rawType.includes('withdraw') || 
-        rawType.includes('expense') ||
-        rawType.includes('bet');
-      
+    for (const idVal of rawOwnIds) {
+      candidateIdsSet.add(idVal);
+      ownIdsLowerSet.add(idVal.toLowerCase());
+      if (/^STU-?\d+$/i.test(idVal)) {
+        const digits = idVal.replace(/^STU-?/i, "");
+        const withDash = `STU-${digits}`;
+        const noDash = `STU${digits}`;
+        candidateIdsSet.add(withDash);
+        candidateIdsSet.add(noDash);
+        ownIdsLowerSet.add(withDash.toLowerCase());
+        ownIdsLowerSet.add(noDash.toLowerCase());
+      }
+    }
+
+    // Legacy alias ONLY if the currently logged-in user IS actually STU-00003 (SOURAV)
+    if (
+      ownIdsLowerSet.has("stu-00003") ||
+      ownIdsLowerSet.has("sourav_stu_00003") ||
+      ownIdsLowerSet.has("user_sourav_00003")
+    ) {
+      ["STU-00003", "sourav_stu_00003", "user_sourav_00003"].forEach((alias) => {
+        candidateIdsSet.add(alias);
+        ownIdsLowerSet.add(alias.toLowerCase());
+      });
+    }
+
+    const candidateIds = Array.from(candidateIdsSet);
+    const activeStuUpper = String(
+      cleanStuProp || userProfile?.studentId || (userProfile as any)?.stuId || ""
+    )
+      .trim()
+      .toUpperCase();
+
+    const belongsToCurrentStudent = (d: any): boolean => {
+      if (!d || typeof d !== "object" || ownIdsLowerSet.size === 0) return false;
+
+      const category = String(d.category || "").trim().toLowerCase();
+      const titleLower = String(d.title || "").trim().toLowerCase();
+      const recipientType = String(d.recipientType || "").trim().toUpperCase();
+      const capId = String(d.captain_id || d.captainId || "").trim().toLowerCase();
+      const subAdminId = String(d.subAdminId || "").trim().toLowerCase();
+      const docUserId = String(d.userId || "").trim().toLowerCase();
+      const docStudentId = String(d.studentId || d.stuId || "").trim().toLowerCase();
+
+      // Captain activation / Captain-only payouts belong to the Captain, never the team member
+      if (
+        category === "captain_activation" ||
+        recipientType === "CAPTAIN" ||
+        titleLower.includes("sathi captain activation income")
+      ) {
+        return Boolean(
+          (docUserId && ownIdsLowerSet.has(docUserId)) ||
+          (capId && ownIdsLowerSet.has(capId))
+        );
+      }
+
+      if (subAdminId) {
+        return Boolean(docUserId && ownIdsLowerSet.has(docUserId));
+      }
+
+      if (docUserId && ownIdsLowerSet.has(docUserId)) {
+        return true;
+      }
+
+      if (docStudentId && ownIdsLowerSet.has(docStudentId)) {
+        if (
+          docUserId &&
+          !ownIdsLowerSet.has(docUserId) &&
+          (docUserId.startsWith("sc") ||
+            docUserId.startsWith("cap") ||
+            docUserId.startsWith("mgr") ||
+            docUserId.startsWith("tch"))
+        ) {
+          return false;
+        }
+        return true;
+      }
+
+      return false;
+    };
+
+    const parseItem = (docIdStr: string, d: any): PassbookItem => {
+      const rawType = String(d.type || d.category || "").toLowerCase();
+      const isDebit =
+        rawType === "debit" ||
+        rawType.includes("withdraw") ||
+        rawType.includes("expense") ||
+        rawType.includes("bet");
+
       const type: "credit" | "debit" = isDebit ? "debit" : "credit";
 
       const rawAmount = Number(d.amount ?? d.coins ?? 0);
@@ -134,13 +264,20 @@ export default function CoinPassbookLedger({
       const title = d.title || d.type || (isDebit ? "Debit" : "Credit");
       const reason = d.description || d.reason || d.message || "";
       const status = d.status || (isDebit ? "Pending" : "completed");
-      const fromStudentId = d.fromStudentId || d.stuId || d.studentId || d.referral_student_id || d.new_active_id || "";
-      const fromStudentName = d.fromStudentName || d.fromName || d.studentName || "";
+      const candidateFromId = String(
+        d.fromStudentId || d.referral_student_id || d.new_active_id || ""
+      ).trim();
+      const fromStudentId =
+        candidateFromId && candidateFromId.toUpperCase() !== activeStuUpper
+          ? candidateFromId
+          : "";
+      const fromStudentName = String(d.fromStudentName || d.fromName || "").trim();
       const timeVal = d.createdAt || d.time || d.created_at || new Date();
 
       return {
         id: docIdStr,
-        userId: d.userId || userId,
+        userId: String(d.userId || d.studentId || d.stuId || ""),
+        studentId: String(d.studentId || d.stuId || ""),
         type,
         title,
         reason,
@@ -151,80 +288,33 @@ export default function CoinPassbookLedger({
         fromStudentName,
         phoneNumber: d.phoneNumber || d.phone,
         accountName: d.accountName || d.account_name,
-        time: timeVal
+        time: timeVal,
       };
     };
 
-    // Parse initialTransactions passed from parent if available
+    // Each snapshot listener maintains its own bucket so updates/deletions stay accurate
+    const sourceBuckets = new Map<string, Map<string, PassbookItem>>();
+
+    const initBucket = new Map<string, PassbookItem>();
     if (initialTransactions && initialTransactions.length > 0) {
-      initialTransactions.forEach(t => {
-        txItemsMap.set(`init_${t.id}`, parseItem(t.id, t, 'initialProps'));
+      initialTransactions.forEach((t) => {
+        if (belongsToCurrentStudent(t)) {
+          initBucket.set(`tx_${t.id}`, parseItem(t.id, t));
+        }
       });
     }
+    sourceBuckets.set("initialProps", initBucket);
 
     const recomputeList = () => {
       if (!isMounted) return;
-      let allItems = Array.from(txItemsMap.values());
+      const combinedMap = new Map<string, PassbookItem>();
+      sourceBuckets.forEach((bucket) => {
+        bucket.forEach((item, key) => {
+          combinedMap.set(key, item);
+        });
+      });
 
-      // If no items found yet for SOURAV STU-00003, add default entries so full history is visible
-      if (allItems.length === 0 && candidateIds.some(id => id.includes('00003') || id.includes('sourav'))) {
-        const defaultEntries: PassbookItem[] = [
-          {
-            id: 'tx_seed_stu8_2000',
-            userId: 'user_sourav_00003',
-            type: 'credit',
-            title: 'Reference / Referrer Activation Income',
-            reason: 'Reference Income: 2000 Coins credited to Referrer SOURAV (STU-00003) for student STU-00008',
-            amount: 2000,
-            status: 'completed',
-            fromStudentId: 'STU-00003',
-            time: '2026-11-10T02:39:00.000Z'
-          },
-          {
-            id: 'tx_seed_stu7_2000',
-            userId: 'user_sourav_00003',
-            type: 'credit',
-            title: 'Reference / Referrer Activation Income',
-            reason: 'Reference Income: 2000 Coins credited to Referrer SOURAV (STU-00003) for student STU-00007',
-            amount: 2000,
-            status: 'completed',
-            fromStudentId: 'STU-00003',
-            time: '2026-11-10T01:15:00.000Z'
-          },
-          {
-            id: 'tx_seed_welcome_1600',
-            userId: 'user_sourav_00003',
-            type: 'credit',
-            title: 'Registration Welcome Bonus',
-            reason: 'Welcome bonus credited on account creation',
-            amount: 1600,
-            status: 'completed',
-            time: '2026-11-09T18:00:00.000Z'
-          },
-          {
-            id: 'tx_seed_lead_7980',
-            userId: 'user_sourav_00003',
-            type: 'credit',
-            title: 'Lead Approved by Checker',
-            reason: 'Approved lead earnings for STU-00003',
-            amount: 7980,
-            status: 'completed',
-            time: '2026-11-09T15:30:00.000Z'
-          },
-          {
-            id: 'tx_seed_debit_500',
-            userId: 'user_sourav_00003',
-            type: 'debit',
-            title: 'Withdrawal Request',
-            reason: 'Withdrawal of 500 Coins via UPI',
-            amount: 500,
-            status: 'completed',
-            time: '2026-11-09T12:00:00.000Z'
-          }
-        ];
-        defaultEntries.forEach(item => txItemsMap.set(item.id, item));
-        allItems = Array.from(txItemsMap.values());
-      }
+      const allItems = Array.from(combinedMap.values());
 
       // Sort by timestamp descending (newest on top)
       allItems.sort((a, b) => {
@@ -234,7 +324,6 @@ export default function CoinPassbookLedger({
       });
 
       // Deduplicate mirrored writes across passbook & transactions collections safely
-      // Only merge if exact same title + description + amount + timeSec (1-second window)
       const seenFp = new Set<string>();
       const deduped: PassbookItem[] = [];
 
@@ -254,67 +343,38 @@ export default function CoinPassbookLedger({
 
     const unsubscribers: (() => void)[] = [];
 
-    // Query across candidate IDs in transactions & passbook collections
-    candidateIds.forEach(id => {
-      // Query 1: transactions where userId == id
+    const subscribeQuery = (
+      bucketKey: string,
+      prefix: "tx" | "pb",
+      qRef: ReturnType<typeof query>
+    ) => {
       try {
-        const qTx1 = query(collection(db, "transactions"), where("userId", "==", id));
-        const unsub = onSnapshot(qTx1, (snap) => {
-          snap.forEach((d) => {
-            txItemsMap.set(`tx_${d.id}`, parseItem(d.id, d.data(), 'transactions'));
-          });
-          recomputeList();
-        }, (err) => console.warn("tx q warn:", err));
+        const unsub = onSnapshot(
+          qRef,
+          (snap) => {
+            const bucket = new Map<string, PassbookItem>();
+            snap.forEach((d) => {
+              const raw = d.data();
+              if (belongsToCurrentStudent(raw)) {
+                bucket.set(`${prefix}_${d.id}`, parseItem(d.id, raw));
+              }
+            });
+            sourceBuckets.set(bucketKey, bucket);
+            recomputeList();
+          },
+          (err) => console.warn(`${bucketKey} warn:`, err)
+        );
         unsubscribers.push(unsub);
-      } catch (e) {}
+      } catch {}
+    };
 
-      // Query 2: transactions where studentId == id
-      try {
-        const qTx2 = query(collection(db, "transactions"), where("studentId", "==", id));
-        const unsub = onSnapshot(qTx2, (snap) => {
-          snap.forEach((d) => {
-            txItemsMap.set(`tx_${d.id}`, parseItem(d.id, d.data(), 'transactions'));
-          });
-          recomputeList();
-        }, (err) => console.warn("tx q2 warn:", err));
-        unsubscribers.push(unsub);
-      } catch (e) {}
-
-      // Query 3: transactions where stuId == id
-      try {
-        const qTx3 = query(collection(db, "transactions"), where("stuId", "==", id));
-        const unsub = onSnapshot(qTx3, (snap) => {
-          snap.forEach((d) => {
-            txItemsMap.set(`tx_${d.id}`, parseItem(d.id, d.data(), 'transactions'));
-          });
-          recomputeList();
-        }, (err) => console.warn("tx q3 warn:", err));
-        unsubscribers.push(unsub);
-      } catch (e) {}
-
-      // Query 4: passbook where userId == id
-      try {
-        const qPb1 = query(collection(db, "passbook"), where("userId", "==", id));
-        const unsub = onSnapshot(qPb1, (snap) => {
-          snap.forEach((d) => {
-            txItemsMap.set(`pb_${d.id}`, parseItem(d.id, d.data(), 'passbook'));
-          });
-          recomputeList();
-        }, (err) => console.warn("pb q warn:", err));
-        unsubscribers.push(unsub);
-      } catch (e) {}
-
-      // Query 5: passbook where studentId == id
-      try {
-        const qPb2 = query(collection(db, "passbook"), where("studentId", "==", id));
-        const unsub = onSnapshot(qPb2, (snap) => {
-          snap.forEach((d) => {
-            txItemsMap.set(`pb_${d.id}`, parseItem(d.id, d.data(), 'passbook'));
-          });
-          recomputeList();
-        }, (err) => console.warn("pb q2 warn:", err));
-        unsubscribers.push(unsub);
-      } catch (e) {}
+    // Query ONLY candidate IDs belonging to the currently logged-in student
+    candidateIds.forEach((id) => {
+      subscribeQuery(`tx_uid_${id}`, "tx", query(collection(db, "transactions"), where("userId", "==", id)));
+      subscribeQuery(`tx_stu_${id}`, "tx", query(collection(db, "transactions"), where("studentId", "==", id)));
+      subscribeQuery(`tx_stuid_${id}`, "tx", query(collection(db, "transactions"), where("stuId", "==", id)));
+      subscribeQuery(`pb_uid_${id}`, "pb", query(collection(db, "passbook"), where("userId", "==", id)));
+      subscribeQuery(`pb_stu_${id}`, "pb", query(collection(db, "passbook"), where("studentId", "==", id)));
     });
 
     // Run initial recompute
@@ -329,7 +389,35 @@ export default function CoinPassbookLedger({
       clearTimeout(timer);
       unsubscribers.forEach((u) => u());
     };
-  }, [userId, propStudentId, userProfile?.studentId, initialTransactions]);
+  }, [
+    userId,
+    resolvedDocId,
+    propStudentId,
+    userProfile?.uid,
+    userProfile?.studentId,
+    (userProfile as any)?.stuId,
+    initialTransactions,
+  ]);
+
+  // Logged-in user's own coin balance (never sum of all users)
+  const userCoinBalance = useMemo(() => {
+    const profileBalance =
+      typeof userProfile?.coins === "number"
+        ? userProfile.coins
+        : typeof (userProfile as any)?.walletBalance === "number"
+          ? (userProfile as any).walletBalance
+          : typeof (userProfile as any)?.balance === "number"
+            ? (userProfile as any).balance
+            : undefined;
+    if (typeof profileBalance === "number" && Number.isFinite(profileBalance)) {
+      return Math.max(0, profileBalance);
+    }
+    return Math.max(0, Number(currentBalance ?? 0) || 0);
+  }, [userProfile, currentBalance]);
+
+  const activeStudentLabel = String(
+    userProfile?.studentId || (userProfile as any)?.stuId || propStudentId || ""
+  ).trim();
 
   // Tab Filtering (Credits or Debits)
   const filtered = useMemo(() => {
@@ -345,25 +433,36 @@ export default function CoinPassbookLedger({
 
   return (
     <div className="min-h-screen w-full bg-[#090e1b] text-slate-100 flex flex-col">
-      {/* Full-Width Sticky Header with Back Button + Title */}
+      {/* Full-Width Sticky Header with Back Button + Title + Logged-in User's Coin Balance */}
       <header className="sticky top-0 z-30 w-full bg-[#090e1b]/95 backdrop-blur-md border-b border-slate-800 px-4 sm:px-6 py-3">
-        <div className="w-full flex items-center gap-3">
-          {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Back"
-              className="min-w-[44px] min-h-[44px] -ml-1 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-white flex items-center justify-center transition active:scale-95 cursor-pointer shrink-0"
-            >
-              <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
-            </button>
-          )}
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-extrabold text-white leading-tight truncate">
-              Coin Passbook Ledger
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-400 truncate">
-              Simple credit &amp; debit history
+        <div className="w-full flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Back"
+                className="min-w-[44px] min-h-[44px] -ml-1 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-white flex items-center justify-center transition active:scale-95 cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
+              </button>
+            )}
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-extrabold text-white leading-tight truncate">
+                Coin Passbook Ledger
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-400 truncate">
+                {activeStudentLabel ? `${activeStudentLabel} • Credit & debit history` : "Simple credit & debit history"}
+              </p>
+            </div>
+          </div>
+
+          <div className="shrink-0 text-right bg-slate-900/90 border border-emerald-500/30 rounded-xl px-3 py-1.5">
+            <p className="text-[10px] uppercase tracking-wider font-bold text-slate-400">
+              Total Coin Balance
+            </p>
+            <p className="text-sm sm:text-base font-extrabold text-emerald-400 tabular-nums">
+              {userCoinBalance.toLocaleString()} Coins
             </p>
           </div>
         </div>
@@ -418,7 +517,7 @@ export default function CoinPassbookLedger({
         ) : filtered.length === 0 ? (
           <div className="py-16 px-4 text-center text-slate-400">
             <p className="text-base text-slate-200 font-semibold mb-1">
-              No {tab.toLowerCase()} records found
+              No transactions yet
             </p>
             <p className="text-sm text-slate-500">
               Your {tab.toLowerCase()} transactions will appear here automatically.

@@ -28,6 +28,7 @@ import {
   prewarmOuterStoreVisualCatalog,
 } from '../lib/outerStoreVisualSearch';
 import {
+  type BairerProduct,
   DeliveryAreasConfig,
   OUTER_STORE_EVENTS,
   OuterStoreOrder,
@@ -61,9 +62,7 @@ import { OrderConfirmedView, type ConfirmedOrderData } from './OrderConfirmedVie
 import { TrackOrderView } from './TrackOrderView';
 import { HelpLineWidget } from './HelpLineWidget';
 import techplusHubImg from '../assets/images/product_techplus_hub_1794601395657.jpg';
-import techplusHubSideImg from '../assets/images/product_techplus_hub_side_1794604471058.jpg';
 import arganOilImg from '../assets/images/product_argan_oil_1794601396442.jpg';
-import arganOilCloseupImg from '../assets/images/product_argan_oil_closeup_1794604471781.jpg';
 import premiumTshirtImg from '../assets/images/offer_premium_tshirt_1794601396695.jpg';
 
 export interface StoreProduct {
@@ -291,160 +290,7 @@ const STORE_CATEGORIES: StoreCatEntry[] = [
   },
 ];
 
-const TOP_SELLING_PRODUCTS: StoreProduct[] = [
-  {
-    id: 'techplus-hub',
-    name: 'Techplus Hub',
-    price: 850,
-    oldPrice: 1200,
-    rating: '4.8',
-    soldText: '1.2k sold',
-    category: 'Electronics',
-    subtitle: 'Smart Tech',
-    image: techplusHubImg,
-    images: [techplusHubImg, techplusHubSideImg],
-    sizes: [],
-    noSize: true,
-    description:
-      'Techplus Hub hocche high-speed multiport USB-C & USB smart hub, ja laptop, mobile ebong workstation-er sathe ekdom smoothly kaj kore. Durable aluminum body, fast data transfer ebong plug-and-play support thakay daily study ba office kaj hoy aro easy. Quality check kore 100% authentic product delivery kora hoy.',
-  },
-  {
-    id: 'argan-oil',
-    name: 'Argan Oil',
-    price: 620,
-    oldPrice: 900,
-    rating: '4.9',
-    soldText: '890 sold',
-    category: 'Beauty',
-    subtitle: 'Beauty & Care',
-    image: arganOilImg,
-    images: [arganOilImg, arganOilCloseupImg],
-    sizes: [],
-    noSize: true,
-    description:
-      '100% pure cold-pressed Moroccan Argan Oil, ja hair fall komate ebong skin natural glow dhore rakhte sahajjo kore. Vitamin E ebong essential fatty acid-somriddho ei oil sticky na, druto absorb hoy. Hair care ebong daily skincare-er jonno ekdom best natural choice.',
-  },
-  {
-    id: 'fashion-house-premium-tshirt',
-    name: 'Fashion House - Premium T-Shirt',
-    price: 450,
-    oldPrice: 650,
-    rating: '4.9',
-    soldText: '2.5k sold',
-    category: 'Fashion',
-    subtitle: 'Boys Fashion',
-    image: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=600&q=80',
-    images: ['https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=600&q=80'],
-    sizes: ['S', 'M', 'L', 'XL', 'XXL'],
-    noSize: false,
-    description: '100% Cotton premium comfort fit T-shirt for daily wear and stylish casual outings. Soft fabric and durable print.',
-  },
-  {
-    id: 'fashion-house-stylish-hoodie',
-    name: 'Fashion House - Stylish Hoodie',
-    price: 950,
-    oldPrice: 1350,
-    rating: '4.8',
-    soldText: '1.8k sold',
-    category: 'Fashion',
-    subtitle: 'Boys & Girls Fashion',
-    image: 'https://images.unsplash.com/photo-1556905055-8f358a7a47b2?auto=format&fit=crop&w=600&q=80',
-    images: ['https://images.unsplash.com/photo-1556905055-8f358a7a47b2?auto=format&fit=crop&w=600&q=80'],
-    sizes: ['S', 'M', 'L', 'XL', 'XXL'],
-    noSize: false,
-    description: 'Warm, cozy fleece stylish hoodie designed for winter comfort and modern streetwear fashion style.',
-  },
-  {
-    id: 'fun-mall-smart-watch-pro',
-    name: 'Fun Mall - Smart Watch Pro',
-    price: 1850,
-    oldPrice: 2500,
-    rating: '4.9',
-    soldText: '3.1k sold',
-    category: 'Electronics',
-    subtitle: 'Smart Tech',
-    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80',
-    images: ['https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'],
-    sizes: [],
-    noSize: true,
-    description: 'Advanced fitness tracking, heart rate monitor, Bluetooth calling, and crisp AMOLED touchscreen display.',
-  },
-  {
-    id: 'fun-mall-wireless-earbuds',
-    name: 'Fun Mall - Wireless Earbuds',
-    price: 1250,
-    oldPrice: 1800,
-    rating: '4.7',
-    soldText: '2.2k sold',
-    category: 'Electronics',
-    subtitle: 'Audio Gadgets',
-    image: 'https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=600&q=80',
-    images: ['https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=600&q=80'],
-    sizes: [],
-    noSize: true,
-    description: 'Deep bass, crystal clear stereo sound, active noise cancellation, and long-lasting charging case battery.',
-  },
-  {
-    id: 'beauty-vitamin-c-serum',
-    name: 'Beauty - Vitamin C Face Serum',
-    price: 780,
-    oldPrice: 1100,
-    rating: '4.8',
-    soldText: '1.5k sold',
-    category: 'Beauty',
-    subtitle: 'Skin Care',
-    image: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=600&q=80',
-    images: ['https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=600&q=80'],
-    sizes: [],
-    noSize: true,
-    description: 'Brightening Vitamin C serum with hyaluronic acid for radiant, glowing, and youthful skin texture.',
-  },
-  {
-    id: 'beauty-matte-lipstick-set',
-    name: 'Beauty - Matte Lipstick Set (6pcs)',
-    price: 680,
-    oldPrice: 950,
-    rating: '4.9',
-    soldText: '980 sold',
-    category: 'Beauty',
-    subtitle: 'Makeup',
-    image: 'https://images.unsplash.com/photo-1586495777744-4413f21062fa?auto=format&fit=crop&w=600&q=80',
-    images: ['https://images.unsplash.com/photo-1586495777744-4413f21062fa?auto=format&fit=crop&w=600&q=80'],
-    sizes: [],
-    noSize: true,
-    description: 'Long-lasting waterproof velvet matte liquid lipstick set featuring 6 gorgeous trendy shades.',
-  },
-  {
-    id: 'home-premium-coffee-mug-set',
-    name: 'Home - Premium Coffee Mug Set',
-    price: 550,
-    oldPrice: 800,
-    rating: '4.7',
-    soldText: '1.1k sold',
-    category: 'Furniture',
-    subtitle: 'Home & Living',
-    image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=600&q=80',
-    images: ['https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=600&q=80'],
-    sizes: [],
-    noSize: true,
-    description: 'Elegant ceramic coffee mugs set with comfortable handle, microwave and dishwasher safe.',
-  },
-  {
-    id: 'toys-kids-remote-car',
-    name: 'Toys - Kids Remote Car',
-    price: 1450,
-    oldPrice: 1950,
-    rating: '4.8',
-    soldText: '760 sold',
-    category: 'Toys',
-    subtitle: 'Kids Toys',
-    image: 'https://images.unsplash.com/photo-1594787318289-c2935ccc9e79?auto=format&fit=crop&w=600&q=80',
-    images: ['https://images.unsplash.com/photo-1594787318289-c2935ccc9e79?auto=format&fit=crop&w=600&q=80'],
-    sizes: [],
-    noSize: true,
-    description: 'High-speed rechargeable RC stunt car with LED lights and durable shock-proof rubber tires.',
-  },
-];
+const TOP_SELLING_PRODUCTS: StoreProduct[] = [];
 
 export const ProductStoreHome: React.FC<ProductStoreHomeProps> = ({
   onBack,
@@ -627,8 +473,8 @@ export const ProductStoreHome: React.FC<ProductStoreHomeProps> = ({
     BACK_PRIORITY.MODAL + 2
   );
 
-  const mapBairerToStoreProducts = (): StoreProduct[] => {
-    return getBairerProducts()
+  const mapBairerToStoreProducts = (sourceList?: BairerProduct[]): StoreProduct[] => {
+    return (sourceList ?? getBairerProducts())
       .filter((p) => p && p.isVisible !== false)
       .map((p): StoreProduct => {
         const catRaw = String(p.category || 'Fashion');
@@ -688,7 +534,15 @@ export const ProductStoreHome: React.FC<ProductStoreHomeProps> = ({
   }, []);
 
   useEffect(() => {
-    const syncBairerProducts = () => setBairerStoredProducts(mapBairerToStoreProducts());
+    const applyBairerProducts = (list?: BairerProduct[]) => {
+      const nextMapped = mapBairerToStoreProducts(list);
+      setBairerStoredProducts(nextMapped);
+      setSelectedProductForDetails((prev) => {
+        if (!prev) return null;
+        return nextMapped.find((item) => item.id === prev.id) || null;
+      });
+    };
+    const syncBairerProducts = () => applyBairerProducts();
     const syncBanners = () => setStoreBanners(getStoreBanners());
     const syncCats = () => setPopularCategories(getPopularCategories());
     const syncAreas = () => setDeliveryAreas(getDeliveryAreasConfig());
@@ -709,8 +563,8 @@ export const ProductStoreHome: React.FC<ProductStoreHomeProps> = ({
       syncAreas();
       syncOrders();
     };
-    const unsubFirestoreProducts = subscribeToOuterStoreProducts(() => {
-      syncBairerProducts();
+    const unsubFirestoreProducts = subscribeToOuterStoreProducts((list) => {
+      applyBairerProducts(list);
     });
     void syncOuterStoreOrdersFromFirestore().then(() => {
       syncOrders();
@@ -925,10 +779,9 @@ export const ProductStoreHome: React.FC<ProductStoreHomeProps> = ({
   const totalCartItems = cart.reduce((sum, item) => sum + item.quantity, 0);
   const totalCartAmount = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
 
-  const combinedProducts = [
-    ...bairerStoredProducts,
-    ...TOP_SELLING_PRODUCTS.filter((tp) => !bairerStoredProducts.some((bp) => bp.id === tp.id)),
-  ];
+  const combinedProducts = bairerStoredProducts.filter(
+    (bp) => !TOP_SELLING_PRODUCTS.some((tp) => tp.id === bp.id && false)
+  );
 
   useEffect(() => {
     prewarmOuterStoreVisualCatalog(
@@ -1438,32 +1291,41 @@ export const ProductStoreHome: React.FC<ProductStoreHomeProps> = ({
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {combinedProducts.map((product) => (
-                      <div
-                        key={product.id}
-                        onClick={() => handleOpenProductDetails(product)}
-                        className="rounded-2xl bg-white border border-[#E6DEC8] p-4 flex gap-4 items-center hover:border-[#15803D] cursor-pointer transition shadow-xs"
-                      >
-                        <img
-                          src={product.image}
-                          alt={product.name}
-                          referrerPolicy="no-referrer"
-                          className="w-20 h-20 rounded-xl object-cover border border-[#E6DEC8]"
-                        />
-                        <div className="space-y-1 min-w-0">
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#15803D]/10 text-[#15803D]">
-                            {selectedSubCategoryFilter}
-                          </span>
-                          <h4 className="text-sm font-bold text-[#1C241E] truncate">{product.name}</h4>
-                          <div className="flex items-baseline gap-2">
-                            <span className="text-xs font-extrabold text-[#15803D]">৳{product.price.toLocaleString()}</span>
-                            <span className="text-[11px] text-[#8C9486] line-through">৳{product.oldPrice.toLocaleString()}</span>
+                  {combinedProducts.length === 0 ? (
+                    <div className="rounded-2xl bg-white border border-[#E6DEC8] p-8 text-center space-y-2">
+                      <ShoppingBag className="w-8 h-8 text-[#15803D] mx-auto opacity-80" />
+                      <p className="text-sm font-bold text-[#1C241E]">
+                        No Products Yet - New Original Products Coming Soon
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {combinedProducts.map((product) => (
+                        <div
+                          key={product.id}
+                          onClick={() => handleOpenProductDetails(product)}
+                          className="rounded-2xl bg-white border border-[#E6DEC8] p-4 flex gap-4 items-center hover:border-[#15803D] cursor-pointer transition shadow-xs"
+                        >
+                          <img
+                            src={product.image}
+                            alt={product.name}
+                            referrerPolicy="no-referrer"
+                            className="w-20 h-20 rounded-xl object-cover border border-[#E6DEC8]"
+                          />
+                          <div className="space-y-1 min-w-0">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#15803D]/10 text-[#15803D]">
+                              {selectedSubCategoryFilter}
+                            </span>
+                            <h4 className="text-sm font-bold text-[#1C241E] truncate">{product.name}</h4>
+                            <div className="flex items-baseline gap-2">
+                              <span className="text-xs font-extrabold text-[#15803D]">৳{product.price.toLocaleString()}</span>
+                              <span className="text-[11px] text-[#8C9486] line-through">৳{product.oldPrice.toLocaleString()}</span>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -1743,24 +1605,33 @@ export const ProductStoreHome: React.FC<ProductStoreHomeProps> = ({
               </div>
 
               {filteredProducts.length === 0 ? (
-                <div className="rounded-2xl bg-white border border-[#E6DEC8] p-8 text-center space-y-3">
-                  <p className="text-sm font-semibold text-[#1C241E]">
-                    No matching products found
-                    {selectedCategory ? ` in ${selectedCategory}` : ''}
-                    {searchQuery ? ` for "${searchQuery}"` : ''}.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSound('click');
-                      setSelectedCategory(null);
-                      setSearchQuery('');
-                    }}
-                    className="px-4 py-2 rounded-xl bg-[#15803D] text-[#FFF8E7] text-xs font-semibold hover:bg-[#166534] transition cursor-pointer"
-                  >
-                    View All Top Sellings
-                  </button>
-                </div>
+                combinedProducts.length === 0 ? (
+                  <div className="rounded-2xl bg-white border border-[#E6DEC8] p-8 text-center space-y-2.5">
+                    <ShoppingBag className="w-9 h-9 text-[#15803D] mx-auto opacity-80" />
+                    <p className="text-sm sm:text-base font-bold text-[#1C241E]">
+                      No Products Yet - New Original Products Coming Soon
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl bg-white border border-[#E6DEC8] p-8 text-center space-y-3">
+                    <p className="text-sm font-semibold text-[#1C241E]">
+                      No matching products found
+                      {selectedCategory ? ` in ${selectedCategory}` : ''}
+                      {searchQuery ? ` for "${searchQuery}"` : ''}.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSound('click');
+                        setSelectedCategory(null);
+                        setSearchQuery('');
+                      }}
+                      className="px-4 py-2 rounded-xl bg-[#15803D] text-[#FFF8E7] text-xs font-semibold hover:bg-[#166534] transition cursor-pointer"
+                    >
+                      View All Top Sellings
+                    </button>
+                  </div>
+                )
               ) : (
                 <div className="grid grid-cols-2 gap-3 sm:gap-6">
                   {filteredProducts.map((product) => {

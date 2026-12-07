@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, GraduationCap, Clock, Radio, Video, Sparkles } from 'lucide-react';
 import {
+  getCachedTrainingConfig,
   incrementLiveClassParticipants,
   LiveClassRecord,
   normalizeMeetUrl,
   subscribeToLiveClass,
+  subscribeToTrainingConfig,
+  TrainingConfig,
 } from '../lib/firebase';
 import { playSound } from '../lib/sound';
 
@@ -18,31 +21,29 @@ export const StudentTrainingClass: React.FC<StudentTrainingClassProps> = ({ onBa
     meetLink: '',
     isLive: false,
   });
-  const [times, setTimes] = useState({
-    t1: '10:00 AM - 11:00 AM',
-    t2: '11:00 AM - 12:00 PM',
-    t3: '4:00 PM - 5:00 PM',
-  });
+  const [trainingConfig, setTrainingConfig] = useState<TrainingConfig>(() =>
+    getCachedTrainingConfig()
+  );
 
   useEffect(() => {
-    const unsub = subscribeToLiveClass('training-class', (record) => {
+    const unsubLive = subscribeToLiveClass('training-class', (record) => {
       setLiveClass(record);
     });
+    const unsubTraining = subscribeToTrainingConfig((cfg) => {
+      setTrainingConfig(cfg);
+    });
 
-    try {
-      const savedTime = localStorage.getItem('TRAINING_TIME');
-      if (savedTime) {
-        const parsed = JSON.parse(savedTime);
-        setTimes((prev) => ({
-          t1: parsed.t1 || prev.t1,
-          t2: parsed.t2 || prev.t2,
-          t3: parsed.t3 || prev.t3,
-        }));
-      }
-    } catch {}
-
-    return () => unsub();
+    return () => {
+      unsubLive();
+      unsubTraining();
+    };
   }, []);
+
+  const times = {
+    t1: trainingConfig.t1,
+    t2: trainingConfig.t2,
+    t3: trainingConfig.t3,
+  };
 
   const normalizedLink = normalizeMeetUrl(liveClass.meetLink);
   const isClassLive = Boolean(liveClass.isLive && normalizedLink);
@@ -51,6 +52,53 @@ export const StudentTrainingClass: React.FC<StudentTrainingClassProps> = ({ onBa
     playSound('win');
     incrementLiveClassParticipants('training-class');
   };
+
+  if (trainingConfig.isActive === false) {
+    return (
+      <div className="min-h-screen bg-[#0a0418] text-slate-100 flex flex-col font-sans">
+        <div className="sticky top-0 z-40 bg-[#0a0418]/90 backdrop-blur-md border-b border-slate-800/80 px-4 py-3.5 flex items-center justify-between shadow-lg">
+          <button
+            onClick={() => {
+              playSound('click');
+              onBack();
+            }}
+            className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 text-amber-400 font-bold text-xs transition cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back</span>
+          </button>
+          <div className="flex items-center gap-2">
+            <GraduationCap className="w-5 h-5 text-amber-400" />
+            <h1 className="font-extrabold text-sm sm:text-base text-white tracking-wide">
+              Student Training Class
+            </h1>
+          </div>
+          <div className="w-16" />
+        </div>
+        <div className="flex-1 flex items-center justify-center p-6">
+          <div className="max-w-md w-full rounded-3xl bg-slate-900 border border-slate-800 p-8 text-center space-y-3 shadow-2xl">
+            <div className="w-14 h-14 rounded-2xl bg-slate-800 text-slate-400 flex items-center justify-center mx-auto text-2xl">
+              ⏸️
+            </div>
+            <h2 className="text-lg font-black text-white">Training Class is Currently OFF</h2>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Admin has turned off the 3 Day Training Period for now. It will reappear when Admin enables it again.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                playSound('click');
+                onBack();
+              }}
+              className="mt-2 px-6 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer transition"
+            >
+              Back to Home
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#0a0418] text-slate-100 flex flex-col font-sans selection:bg-amber-500 selection:text-slate-950 pb-16">

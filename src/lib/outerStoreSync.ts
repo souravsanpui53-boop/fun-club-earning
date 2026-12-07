@@ -7,9 +7,8 @@ import {
   onSnapshot,
   setDoc,
 } from 'firebase/firestore';
-import { db, isActiveControlIdGFC001, newDb } from './firebase';
+import { db, isActiveGlobalFashionControlId, newDb } from './firebase';
 import tshirtImg from '../assets/images/offer_premium_tshirt_1794601396695.jpg';
-import perfumeImg from '../assets/images/product_argan_oil_1794601396442.jpg';
 
 export type ProductSizeType = 'shirt' | 'pant' | 'none' | 'combo';
 
@@ -168,68 +167,23 @@ export const DEFAULT_DELIVERY_AREAS: DeliveryAreasConfig = {
   area2Charge: 120,
 };
 
-export const DEFAULT_BAIRER_PRODUCTS: BairerProduct[] = [
-  {
-    id: 'bp_1',
-    name: 'Classic Cotton T-Shirt',
-    category: 'Fashion',
-    price: 850,
-    oldPrice: 1100,
-    stock: '40',
-    totalStock: 40,
-    rating: '4.9',
-    description: '100% pure cotton comfortable everyday T-shirt.',
-    quantity: 1,
-    deliveryOutsideDhaka: 120,
-    deliveryDhaka: 60,
-    images: [tshirtImg],
-    image: tshirtImg,
-    sizeType: 'shirt',
-    sizes: ['S', 'M', 'L', 'XL', 'XXL'],
-    noSize: false,
-    isVisible: true,
-  },
-  {
-    id: 'bp_2',
-    name: 'Silk Saree - Pink Gold',
-    category: 'Fashion',
-    price: 2100,
-    oldPrice: 2650,
-    stock: '40',
-    totalStock: 40,
-    rating: '4.8',
-    description: 'Elegant pink gold silk saree for festive occasions.',
-    quantity: 1,
-    deliveryOutsideDhaka: 120,
-    deliveryDhaka: 60,
-    images: ['https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=400&q=80'],
-    image: 'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=400&q=80',
-    sizeType: 'none',
-    sizes: [],
-    noSize: true,
-    isVisible: true,
-  },
-  {
-    id: 'bp_3',
-    name: 'Floral Perfume 50ml',
-    category: 'Beauty & Care',
-    price: 1200,
-    oldPrice: 1550,
-    stock: '40',
-    totalStock: 40,
-    rating: '4.8',
-    description: 'Long-lasting fresh floral fragrance 50ml bottle.',
-    quantity: 1,
-    deliveryOutsideDhaka: 120,
-    deliveryDhaka: 60,
-    images: [perfumeImg],
-    image: perfumeImg,
-    sizeType: 'none',
-    sizes: [],
-    noSize: true,
-    isVisible: true,
-  },
-];
+export const DEMO_OUTER_PRODUCT_IDS = new Set<string>([
+  'bp_1',
+  'bp_2',
+  'bp_3',
+  'techplus-hub',
+  'argan-oil',
+  'fashion-house-premium-tshirt',
+  'fashion-house-stylish-hoodie',
+  'fun-mall-smart-watch-pro',
+  'fun-mall-wireless-earbuds',
+  'beauty-vitamin-c-serum',
+  'beauty-matte-lipstick-set',
+  'home-premium-coffee-mug-set',
+  'toys-kids-remote-car',
+]);
+
+export const DEFAULT_BAIRER_PRODUCTS: BairerProduct[] = [];
 
 export const DEFAULT_STORE_BANNERS: StoreBannerConfig[] = [
   {
@@ -385,11 +339,132 @@ async function fetchOuterStoreMetaDeletedIds(): Promise<{
   return { deletedProductIds, deletedOrderIds };
 }
 
+function sortBairerProducts(list: BairerProduct[]): BairerProduct[] {
+  return [...list].sort((a, b) => {
+    const aCustom = String(a.id).startsWith('bp_1') ? 1 : 0;
+    const bCustom = String(b.id).startsWith('bp_1') ? 1 : 0;
+    if (aCustom !== bCustom) return bCustom - aCustom;
+    const aTime = Date.parse(String(a.createdAt || a.updatedAt || '')) || 0;
+    const bTime = Date.parse(String(b.createdAt || b.updatedAt || '')) || 0;
+    return bTime - aTime;
+  });
+}
+
+function writeOuterProductsCache(products: BairerProduct[]): void {
+  try {
+    localStorage.setItem(OUTER_STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
+    localStorage.removeItem('bairer_store_products');
+    localStorage.setItem('bairer_products_initialized', 'true');
+  } catch {}
+}
+
+function recompressOuterDataUrl(
+  dataUrl: string,
+  maxSide: number,
+  quality: number
+): Promise<string> {
+  if (!dataUrl.startsWith('data:image/')) return Promise.resolve(dataUrl);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let { width, height } = img;
+        if (!width || !height) {
+          resolve(dataUrl);
+          return;
+        }
+        if (width > maxSide || height > maxSide) {
+          if (width >= height) {
+            height = Math.round((height * maxSide) / width);
+            width = maxSide;
+          } else {
+            width = Math.round((width * maxSide) / height);
+            height = maxSide;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, width);
+        canvas.height = Math.max(1, height);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const out = canvas.toDataURL('image/jpeg', quality);
+        resolve(out && out.length < dataUrl.length ? out : dataUrl);
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+async function fitOuterImagesForFirestore(
+  images: string[],
+  maxTotalBytes = 760000
+): Promise<string[]> {
+  const clean = images.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 8);
+  const totalLen = (arr: string[]) => arr.reduce((sum, s) => sum + s.length, 0);
+  if (totalLen(clean) <= maxTotalBytes) return clean;
+
+  let current = [...clean];
+  const passes: Array<[number, number]> = [
+    [540, 0.72],
+    [420, 0.62],
+    [320, 0.55],
+    [240, 0.48],
+  ];
+  for (const [maxSide, quality] of passes) {
+    current = await Promise.all(
+      current.map((src) => recompressOuterDataUrl(src, maxSide, quality))
+    );
+    if (totalLen(current) <= maxTotalBytes) return current;
+  }
+
+  const trimmed: string[] = [];
+  let acc = 0;
+  for (const src of current) {
+    if (trimmed.length === 0 || acc + src.length <= maxTotalBytes) {
+      trimmed.push(src);
+      acc += src.length;
+    }
+  }
+  return trimmed;
+}
+
+async function cleanupDemoOuterProductsOnce(): Promise<void> {
+  try {
+    if (localStorage.getItem('cleanup_demo_outer_products_v1') === 'true') return;
+    for (const demoId of DEMO_OUTER_PRODUCT_IDS) {
+      for (const targetDb of [db, newDb]) {
+        try {
+          await deleteDoc(doc(targetDb, 'outer_store_products', demoId));
+        } catch {}
+      }
+    }
+    localStorage.setItem('cleanup_demo_outer_products_v1', 'true');
+  } catch {}
+}
+
 export async function saveSingleBairerProductToFirestore(
   product: BairerProduct
-): Promise<void> {
-  if (!product || !product.id) return;
-  const payload = stripUndefinedDeep({
+): Promise<BairerProduct> {
+  if (!product || !product.id) {
+    throw new Error('Invalid product ID.');
+  }
+
+  const rawImages =
+    Array.isArray(product.images) && product.images.length > 0
+      ? product.images
+      : product.image
+      ? [product.image]
+      : [];
+  const fittedImages = await fitOuterImagesForFirestore(rawImages);
+
+  const finalProduct: BairerProduct = {
     ...product,
     id: String(product.id),
     name: String(product.name || 'Product'),
@@ -397,37 +472,45 @@ export async function saveSingleBairerProductToFirestore(
     oldPrice: Number(product.oldPrice ?? product.price) || 0,
     stock: String(product.stock ?? '40'),
     description: String(product.description ?? ''),
-    image: String(product.image || product.images?.[0] || ''),
-    images:
-      Array.isArray(product.images) && product.images.length > 0
-        ? product.images
-        : product.image
-        ? [product.image]
-        : [],
+    image: fittedImages[0] || String(product.image || ''),
+    images: fittedImages,
     isVisible: product.isVisible !== false,
+    createdAt: product.createdAt || new Date().toISOString(),
     updatedAt: product.updatedAt || new Date().toISOString(),
+  };
+
+  const payload = stripUndefinedDeep(finalProduct);
+
+  // Authoritative primary Firestore master write (must succeed)
+  await setDoc(doc(db, 'outer_store_products', String(finalProduct.id)), payload);
+
+  // Secondary Firestore mirror (best-effort)
+  try {
+    await setDoc(doc(newDb, 'outer_store_products', String(finalProduct.id)), payload);
+  } catch {}
+
+  return finalProduct;
+}
+
+export async function upsertBairerProduct(
+  product: BairerProduct
+): Promise<BairerProduct[]> {
+  const savedProduct = await saveSingleBairerProductToFirestore({
+    ...product,
+    updatedAt: new Date().toISOString(),
   });
 
-  for (const targetDb of [db, newDb]) {
-    try {
-      await setDoc(doc(targetDb, 'outer_store_products', String(product.id)), payload, {
-        merge: true,
-      });
-    } catch (err) {
-      // Fallback if multi-photo base64 payload exceeds 1MB Firestore document limit
-      try {
-        const compactPayload = {
-          ...payload,
-          images: payload.image ? [payload.image] : payload.images.slice(0, 1),
-        };
-        await setDoc(
-          doc(targetDb, 'outer_store_products', String(product.id)),
-          compactPayload,
-          { merge: true }
-        );
-      } catch {}
-    }
-  }
+  const current = getBairerProducts();
+  const existsIdx = current.findIndex((p) => String(p.id) === String(savedProduct.id));
+  const next = sortBairerProducts(
+    existsIdx >= 0
+      ? current.map((p, idx) => (idx === existsIdx ? savedProduct : p))
+      : [savedProduct, ...current]
+  );
+
+  writeOuterProductsCache(next);
+  window.dispatchEvent(new Event(OUTER_STORE_EVENTS.PRODUCTS));
+  return next;
 }
 
 export async function persistProductsListToFirestore(
@@ -436,13 +519,14 @@ export async function persistProductsListToFirestore(
   if (!Array.isArray(products)) return;
   for (const p of products) {
     if (p && p.id) {
-      await saveSingleBairerProductToFirestore(p);
+      try {
+        await saveSingleBairerProductToFirestore(p);
+      } catch {}
     }
   }
 }
 
 export function getBairerProducts(): BairerProduct[] {
-  const deletedIds = new Set(getLocalDeletedIds('gf_deleted_product_ids'));
   try {
     const raw =
       localStorage.getItem(OUTER_STORAGE_KEYS.PRODUCTS) ||
@@ -450,29 +534,31 @@ export function getBairerProducts(): BairerProduct[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        const filtered = parsed.filter((p) => p && p.id && !deletedIds.has(String(p.id)));
-        if (filtered.length > 0) {
-          return filtered;
+        const filtered = sortBairerProducts(
+          parsed.filter(
+            (p) =>
+              p &&
+              p.id &&
+              !DEMO_OUTER_PRODUCT_IDS.has(String(p.id))
+          )
+        );
+        if (filtered.length !== parsed.length) {
+          writeOuterProductsCache(filtered);
         }
-        if (localStorage.getItem('bairer_products_initialized') === 'true') {
-          return [];
-        }
+        return filtered;
       }
     }
-  } catch (e) {}
-  const seeded = DEFAULT_BAIRER_PRODUCTS.filter((p) => !deletedIds.has(p.id));
-  try {
-    localStorage.setItem(OUTER_STORAGE_KEYS.PRODUCTS, JSON.stringify(seeded));
-    localStorage.setItem('bairer_products_initialized', 'true');
-  } catch (e) {}
-  return seeded;
+  } catch {}
+  writeOuterProductsCache([]);
+  return [];
 }
 
 export function saveBairerProducts(products: BairerProduct[]): void {
-  localStorage.setItem(OUTER_STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
-  localStorage.setItem('bairer_products_initialized', 'true');
+  const filtered = sortBairerProducts(
+    products.filter((p) => p && p.id && !DEMO_OUTER_PRODUCT_IDS.has(String(p.id)))
+  );
+  writeOuterProductsCache(filtered);
   window.dispatchEvent(new Event(OUTER_STORE_EVENTS.PRODUCTS));
-  void persistProductsListToFirestore(products);
 }
 
 export async function deleteBairerProductSafe(productId: string): Promise<{
@@ -480,11 +566,11 @@ export async function deleteBairerProductSafe(productId: string): Promise<{
   products: BairerProduct[];
   error?: string;
 }> {
-  if (!isActiveControlIdGFC001()) {
+  if (!isActiveGlobalFashionControlId()) {
     return {
       success: false,
       products: getBairerProducts(),
-      error: 'Only Control ID (GFC001) can delete products.',
+      error: 'Only Global Fashion Control ID can delete products.',
     };
   }
 
@@ -497,21 +583,31 @@ export async function deleteBairerProductSafe(productId: string): Promise<{
     };
   }
 
-  // Delete ONLY this 1 selected product locally, leaving all others untouched
+  // Delete directly from authoritative master Firestore first
+  try {
+    await deleteDoc(doc(db, 'outer_store_products', targetId));
+  } catch (err) {
+    return {
+      success: false,
+      products: getBairerProducts(),
+      error: err instanceof Error ? err.message : 'Failed to delete product from database.',
+    };
+  }
+
+  // Mirror delete to secondary Firestore (best-effort)
+  try {
+    await deleteDoc(doc(newDb, 'outer_store_products', targetId));
+  } catch {}
+
   const current = getBairerProducts();
   const next = current.filter((p) => String(p.id) !== targetId);
-
-  try {
-    localStorage.setItem(OUTER_STORAGE_KEYS.PRODUCTS, JSON.stringify(next));
-    localStorage.setItem('bairer_products_initialized', 'true');
-  } catch {}
+  writeOuterProductsCache(next);
 
   const deletedIds = Array.from(
     new Set([...getLocalDeletedIds('gf_deleted_product_ids'), targetId])
   );
   saveLocalDeletedIds('gf_deleted_product_ids', deletedIds);
 
-  // Persist explicit Control-ID-authorized single deletion to Firestore
   for (const targetDb of [db, newDb]) {
     try {
       await setDoc(
@@ -522,9 +618,6 @@ export async function deleteBairerProductSafe(productId: string): Promise<{
         },
         { merge: true }
       );
-    } catch {}
-    try {
-      await deleteDoc(doc(targetDb, 'outer_store_products', targetId));
     } catch {}
   }
 
@@ -538,101 +631,20 @@ export async function syncBairerProductsFromFirestore(): Promise<BairerProduct[]
   if (isSyncingProducts) return getBairerProducts();
   isSyncingProducts = true;
   try {
-    const { deletedProductIds } = await fetchOuterStoreMetaDeletedIds();
-    const deletedSet = new Set(deletedProductIds);
+    await cleanupDemoOuterProductsOnce();
 
-    const remoteMap = new Map<string, BairerProduct>();
-    for (const targetDb of [db, newDb]) {
-      try {
-        const snap = await getDocs(collection(targetDb, 'outer_store_products'));
-        snap.forEach((d) => {
-          const data = { id: d.id, ...(d.data() as any) } as BairerProduct;
-          if (!data.id || deletedSet.has(String(data.id))) return;
-          const prev = remoteMap.get(data.id);
-          if (!prev) {
-            remoteMap.set(data.id, data);
-          } else {
-            const prevTime = Date.parse(String(prev.updatedAt || '')) || 0;
-            const curTime = Date.parse(String(data.updatedAt || '')) || 0;
-            if (curTime > prevTime) {
-              remoteMap.set(data.id, data);
-            }
-          }
-        });
-      } catch {}
-    }
+    const snap = await getDocs(collection(db, 'outer_store_products'));
+    const authoritativeList = sortBairerProducts(
+      snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as any) } as BairerProduct))
+        .filter((p) => p && p.id && !DEMO_OUTER_PRODUCT_IDS.has(String(p.id)))
+    );
 
-    let localRawList: BairerProduct[] = [];
-    try {
-      const raw =
-        localStorage.getItem(OUTER_STORAGE_KEYS.PRODUCTS) ||
-        localStorage.getItem('bairer_store_products');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          localRawList = parsed.filter(
-            (p) => p && p.id && !deletedSet.has(String(p.id))
-          );
-        }
-      }
-    } catch {}
-
-    const mergedMap = new Map<string, BairerProduct>(remoteMap);
-    const localToBackup: BairerProduct[] = [];
-
-    for (const localProd of localRawList) {
-      const id = String(localProd.id);
-      if (deletedSet.has(id)) continue;
-      const remoteProd = mergedMap.get(id);
-      if (!remoteProd) {
-        mergedMap.set(id, localProd);
-        localToBackup.push(localProd);
-      } else {
-        const localTime = Date.parse(String(localProd.updatedAt || '')) || 0;
-        const remoteTime = Date.parse(String(remoteProd.updatedAt || '')) || 0;
-        if (localTime > remoteTime) {
-          mergedMap.set(id, localProd);
-          localToBackup.push(localProd);
-        }
-      }
-    }
-
-    // Never auto-wipe; if both remote & local are completely empty on very first boot, seed defaults
-    if (
-      mergedMap.size === 0 &&
-      localStorage.getItem('bairer_products_initialized') !== 'true'
-    ) {
-      for (const def of DEFAULT_BAIRER_PRODUCTS) {
-        if (!deletedSet.has(def.id)) {
-          mergedMap.set(def.id, def);
-          localToBackup.push(def);
-        }
-      }
-    }
-
-    const mergedList = Array.from(mergedMap.values()).sort((a, b) => {
-      const aCustom = String(a.id).startsWith('bp_1') ? 1 : 0;
-      const bCustom = String(b.id).startsWith('bp_1') ? 1 : 0;
-      if (aCustom !== bCustom) return bCustom - aCustom;
-      const aTime = Date.parse(String(a.updatedAt || a.createdAt || '')) || 0;
-      const bTime = Date.parse(String(b.updatedAt || b.createdAt || '')) || 0;
-      return bTime - aTime;
-    });
-
-    if (mergedList.length > 0 || localStorage.getItem('bairer_products_initialized') === 'true') {
-      try {
-        localStorage.setItem(OUTER_STORAGE_KEYS.PRODUCTS, JSON.stringify(mergedList));
-        localStorage.setItem('bairer_products_initialized', 'true');
-        window.dispatchEvent(new Event(OUTER_STORE_EVENTS.PRODUCTS));
-      } catch {}
-    }
-
-    // Back up any local-only or newer products up to Firestore permanently
-    for (const item of localToBackup) {
-      await saveSingleBairerProductToFirestore(item);
-    }
-
-    return mergedList;
+    writeOuterProductsCache(authoritativeList);
+    window.dispatchEvent(new Event(OUTER_STORE_EVENTS.PRODUCTS));
+    return authoritativeList;
+  } catch {
+    return getBairerProducts();
   } finally {
     isSyncingProducts = false;
   }
@@ -641,51 +653,51 @@ export async function syncBairerProductsFromFirestore(): Promise<BairerProduct[]
 export function subscribeToOuterStoreProducts(
   onUpdate?: (products: BairerProduct[]) => void
 ): () => void {
-  void syncBairerProductsFromFirestore().then((list) => {
-    if (onUpdate) onUpdate(list);
-  });
+  void cleanupDemoOuterProductsOnce();
+
+  let isEmittingFromSnapshot = false;
+
+  const handleLocalEvent = () => {
+    if (isEmittingFromSnapshot) return;
+    if (onUpdate) onUpdate(getBairerProducts());
+  };
+  const handleStorageEvent = (e: StorageEvent) => {
+    if (e.key === OUTER_STORAGE_KEYS.PRODUCTS && onUpdate) {
+      onUpdate(getBairerProducts());
+    }
+  };
+
+  window.addEventListener(OUTER_STORE_EVENTS.PRODUCTS, handleLocalEvent);
+  window.addEventListener('storage', handleStorageEvent);
 
   const unsub = onSnapshot(
     collection(db, 'outer_store_products'),
     (snap) => {
-      if (snap.empty) return;
-      const deletedSet = new Set(getLocalDeletedIds('gf_deleted_product_ids'));
-      const currentLocal = getBairerProducts();
-      const mergedMap = new Map<string, BairerProduct>();
+      if (snap.metadata.fromCache && snap.empty) {
+        return;
+      }
 
-      currentLocal.forEach((p) => {
-        if (p && p.id && !deletedSet.has(String(p.id))) {
-          mergedMap.set(String(p.id), p);
-        }
-      });
+      const authoritativeList = sortBairerProducts(
+        snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as any) } as BairerProduct))
+          .filter((p) => p && p.id && !DEMO_OUTER_PRODUCT_IDS.has(String(p.id)))
+      );
 
-      snap.forEach((d) => {
-        const data = { id: d.id, ...(d.data() as any) } as BairerProduct;
-        if (!data.id || deletedSet.has(String(data.id))) return;
-        const existing = mergedMap.get(String(data.id));
-        if (!existing) {
-          mergedMap.set(String(data.id), data);
-        } else {
-          const curTime = Date.parse(String(existing.updatedAt || '')) || 0;
-          const remTime = Date.parse(String(data.updatedAt || '')) || 0;
-          if (remTime >= curTime) {
-            mergedMap.set(String(data.id), data);
-          }
-        }
-      });
-
-      const mergedList = Array.from(mergedMap.values());
+      writeOuterProductsCache(authoritativeList);
+      isEmittingFromSnapshot = true;
       try {
-        localStorage.setItem(OUTER_STORAGE_KEYS.PRODUCTS, JSON.stringify(mergedList));
-        localStorage.setItem('bairer_products_initialized', 'true');
         window.dispatchEvent(new Event(OUTER_STORE_EVENTS.PRODUCTS));
-      } catch {}
-      if (onUpdate) onUpdate(mergedList);
+      } finally {
+        isEmittingFromSnapshot = false;
+      }
+      if (onUpdate) onUpdate(authoritativeList);
     },
     () => {}
   );
 
   return () => {
+    window.removeEventListener(OUTER_STORE_EVENTS.PRODUCTS, handleLocalEvent);
+    window.removeEventListener('storage', handleStorageEvent);
     try {
       unsub();
     } catch {}
@@ -988,11 +1000,11 @@ export async function deleteOuterStoreOrderSafe(orderId: string): Promise<{
   orders: OuterStoreOrder[];
   error?: string;
 }> {
-  if (!isActiveControlIdGFC001()) {
+  if (!isActiveGlobalFashionControlId()) {
     return {
       success: false,
       orders: getOuterStoreOrders(),
-      error: 'Only Control ID (GFC001) can delete orders.',
+      error: 'Only Global Fashion Control ID can delete orders.',
     };
   }
   const targetId = String(orderId || '').trim();

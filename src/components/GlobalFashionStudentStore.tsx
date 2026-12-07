@@ -70,10 +70,6 @@ import {
   subscribeToOfferBannerEnabled,
   subscribeToStudentBhitorerOrders,
 } from '../lib/innerStoreSync';
-import blueCheckBlazerImg from '../assets/images/blue_check_blazer_1795560453191.jpg';
-import blueCheckShirtImg from '../assets/images/blue_check_shirt_1795560453948.jpg';
-import blueCheckPantsImg from '../assets/images/blue_check_pants_1795560453772.jpg';
-import navyCheckBlazerImg from '../assets/images/navy_check_blazer_1795560454318.jpg';
 
 export interface ProductItem {
   id: string;
@@ -151,188 +147,7 @@ interface GlobalFashionStudentStoreProps {
   onUpdateCoins?: (newCoins: number) => void;
 }
 
-const PRODUCTS: ProductItem[] = [
-  {
-    id: 'gfh-1',
-    name: 'Classic Cotton T-Shirt',
-    category: 'tshirts',
-    originalPrice: 900,
-    discountPrice: 550,
-    discountPercent: 39,
-    image: 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=700&auto=format&fit=crop&q=80',
-    description: 'Soft 100% premium cotton. Breathable, comfortable, everyday wear. Machine washable. Designed for durability & style.',
-    badge: '39% OFF',
-    sizes: ['S', 'M', 'L', 'XL'],
-    commissionPercent: 10,
-    color: 'White',
-    design: 'Solid',
-  },
-  {
-    id: 'gfh-2',
-    name: 'Analog Leather Watch',
-    category: 'watches',
-    originalPrice: 1600,
-    discountPrice: 1200,
-    discountPercent: 25,
-    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=700&auto=format&fit=crop&q=80',
-    description: 'Genuine leather strap with classic analog dial. Quartz movement, water-resistant up to 30m.',
-    badge: '25% OFF',
-    sizes: ['Free Size'],
-    commissionPercent: 15,
-    color: 'Black',
-    design: 'Analog',
-  },
-  {
-    id: 'gfh-3',
-    name: 'Slim Fit Pants',
-    category: 'pants',
-    originalPrice: 1100,
-    discountPrice: 899,
-    discountPercent: 18,
-    image: 'https://images.unsplash.com/photo-1594938298603-c8148c4dae35?w=700&auto=format&fit=crop&q=80',
-    description: 'Stretchable cotton blend slim-fit trousers. Perfect balance of casual comfort & formal look.',
-    badge: '18% OFF',
-    sizes: ['28', '30', '32', '34'],
-    commissionPercent: 12,
-    color: 'Black',
-    design: 'Solid',
-  },
-  {
-    id: 'gfh-4',
-    name: 'Premium Jacket',
-    category: 'jackets',
-    originalPrice: 1999,
-    discountPrice: 1499,
-    discountPercent: 25,
-    image: 'https://images.unsplash.com/photo-1551028719-00167b16eac5?w=700&auto=format&fit=crop&q=80',
-    description: 'Heavyweight windproof jacket with zip pockets & thermal lining for winter campus drip.',
-    badge: 'HOT DROP',
-    sizes: ['M', 'L', 'XL', 'XXL'],
-    commissionPercent: 20,
-    color: 'Black',
-    design: 'Leather',
-  },
-  {
-    id: 'gfh-5',
-    name: 'Oversized Acid-Wash Tee',
-    category: 'tshirts',
-    originalPrice: 899,
-    discountPrice: 599,
-    discountPercent: 33,
-    image: 'https://images.unsplash.com/photo-1576566588028-4147f3842f27?w=700&auto=format&fit=crop&q=80',
-    description: '240 GSM heavy combed cotton, dropped shoulders, relaxed streetwear acid wash aesthetic.',
-    badge: 'TRENDING',
-    sizes: ['S', 'M', 'L', 'XL'],
-    commissionPercent: 10,
-    color: 'Grey',
-    design: 'Solid',
-  },
-  {
-    id: 'gfh-6',
-    name: 'Campus Essential White Tee',
-    category: 'tshirts',
-    originalPrice: 699,
-    discountPrice: 449,
-    discountPercent: 35,
-    image: 'https://images.unsplash.com/photo-1583743814966-8936f5b7be1a?w=700&auto=format&fit=crop&q=80',
-    description: 'Minimalist embroidered emblem, breathable organic cotton for daily college wear.',
-    badge: 'BESTSELLER',
-    sizes: ['S', 'M', 'L', 'XL'],
-    commissionPercent: 15,
-    color: 'White',
-    design: 'Solid',
-  },
-  {
-    id: 'gfh-7',
-    name: 'Multi-Pocket Tactical Cargo Pants',
-    category: 'pants',
-    originalPrice: 1799,
-    discountPrice: 1199,
-    discountPercent: 33,
-    image: 'https://images.unsplash.com/photo-1624378439575-d8705ad7ae80?w=700&auto=format&fit=crop&q=80',
-    description: '6 deep utility pockets, ankle cinch bungee drawstrings, ripstop cotton.',
-    badge: 'STUDENT PICK',
-    sizes: ['28', '30', '32', '34', '36'],
-    commissionPercent: 18,
-    color: 'Olive',
-    design: 'Cargo',
-  },
-  {
-    id: 'gfh-8',
-    name: 'Campus Duo Combo: Graphic Tee + Cargo Pants',
-    category: 'combo',
-    originalPrice: 2698,
-    discountPrice: 1599,
-    discountPercent: 41,
-    image: 'https://images.unsplash.com/photo-1556905055-8f358a7a47b2?w=700&auto=format&fit=crop&q=80',
-    description: 'Complete everyday drip bundle! 1 Oversized Graphic Tee + 1 Tactical Cargo.',
-    badge: '41% OFF COMBO',
-    sizes: ['M', 'L', 'XL'],
-    commissionPercent: 20,
-    color: 'Black',
-    design: 'Combo',
-  },
-  {
-    id: 'gfh-9',
-    name: 'Blue Check Blazer',
-    category: 'jackets',
-    originalPrice: 2299,
-    discountPrice: 1499,
-    discountPercent: 35,
-    image: blueCheckBlazerImg,
-    description: 'Tailored royal blue plaid check blazer crafted for formal campus events and executive meetings.',
-    badge: '35% OFF',
-    sizes: ['M', 'L', 'XL', 'XXL'],
-    commissionPercent: 15,
-    color: 'Blue',
-    design: 'Check',
-  },
-  {
-    id: 'gfh-10',
-    name: 'Blue Check Shirt',
-    category: 'tshirts',
-    originalPrice: 1199,
-    discountPrice: 749,
-    discountPercent: 38,
-    image: blueCheckShirtImg,
-    description: 'Classic blue tartan check button-down shirt with soft breathable woven cotton finish.',
-    badge: '38% OFF',
-    sizes: ['S', 'M', 'L', 'XL'],
-    commissionPercent: 12,
-    color: 'Blue',
-    design: 'Check',
-  },
-  {
-    id: 'gfh-11',
-    name: 'Blue Check Pants',
-    category: 'pants',
-    originalPrice: 1399,
-    discountPrice: 899,
-    discountPercent: 36,
-    image: blueCheckPantsImg,
-    description: 'Slim-fit blue check tailored trousers with comfortable stretch waist and crisp front crease.',
-    badge: '36% OFF',
-    sizes: ['28', '30', '32', '34'],
-    commissionPercent: 12,
-    color: 'Blue',
-    design: 'Check',
-  },
-  {
-    id: 'gfh-12',
-    name: 'Navy Check Blazer',
-    category: 'jackets',
-    originalPrice: 1999,
-    discountPrice: 1299,
-    discountPercent: 35,
-    image: navyCheckBlazerImg,
-    description: 'Sharp navy windowpane check single-breasted blazer with structured shoulders and slim silhouette.',
-    badge: '35% OFF',
-    sizes: ['M', 'L', 'XL', 'XXL'],
-    commissionPercent: 15,
-    color: 'Navy',
-    design: 'Check',
-  },
-];
+const PRODUCTS: ProductItem[] = [];
 
 function getProductImages(product: ProductItem): string[] {
   const list = Array.isArray(product.images)
@@ -597,27 +412,19 @@ export const GlobalFashionStudentStore: React.FC<GlobalFashionStudentStoreProps>
 
   useEffect(() => {
     const unsub = subscribeToInnerStoreProducts((list) => {
-      setBhitorerItems(
-        list.filter((p) => p.isVisible !== false).map(mapBhitorerToStudentItem)
-      );
+      const nextItems = list
+        .filter((p) => p.isVisible !== false)
+        .map(mapBhitorerToStudentItem);
+      setBhitorerItems(nextItems);
+      setSelectedProductDetail((prev) => {
+        if (!prev) return null;
+        return nextItems.find((item) => item.id === prev.id) || null;
+      });
     });
     return () => unsub();
   }, []);
 
-  const [selectedSizes, setSelectedSizes] = useState<{ [productId: string]: string }>({
-    'gfh-1': 'L',
-    'gfh-2': 'Free Size',
-    'gfh-3': '32',
-    'gfh-4': 'L',
-    'gfh-5': 'L',
-    'gfh-6': 'M',
-    'gfh-7': '32',
-    'gfh-8': 'L',
-    'gfh-9': 'M',
-    'gfh-10': 'M',
-    'gfh-11': '30',
-    'gfh-12': 'M'
-  });
+  const [selectedSizes, setSelectedSizes] = useState<{ [productId: string]: string }>({});
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -3707,76 +3514,104 @@ export const GlobalFashionStudentStore: React.FC<GlobalFashionStudentStoreProps>
           </div>
 
           {/* Product Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3.5">
-            {filteredProducts.map((p, idx) => {
-              const commVal = p.commissionPercent || 10;
-              return (
-                <div 
-                  key={`prod-${p.id || idx}-${idx}`}
-                  onClick={() => openProductDetail(p)}
-                  className="bg-[#1c1c1c] border border-gray-800 rounded-xl p-2 sm:p-2.5 cursor-pointer hover:border-[#FFD580]/60 transition flex flex-col justify-between group shadow-md"
+          {filteredProducts.length === 0 ? (
+            allCatalogProducts.length === 0 ? (
+              <div className="bg-[#1c1c1c] border border-gray-800 rounded-2xl p-8 text-center space-y-2.5 my-2">
+                <ShoppingBag className="w-10 h-10 text-[#FFD580] mx-auto opacity-85" />
+                <p className="text-sm sm:text-base font-bold text-white">
+                  No Products Yet - New Original Products Coming Soon
+                </p>
+              </div>
+            ) : (
+              <div className="bg-[#1c1c1c] border border-gray-800 rounded-2xl p-8 text-center space-y-3 my-2">
+                <p className="text-sm font-bold text-white">
+                  No matching products found
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('click');
+                    setSelectedCategory('all');
+                    setSearchQuery('');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#FFD580] text-black text-xs font-extrabold hover:bg-amber-300 transition cursor-pointer"
                 >
-                  <div>
-                    {/* Top Badges: Discount/Tag + Green Commission Badge */}
-                    <div className="flex items-center justify-between gap-1 mb-1.5">
-                      <span className="bg-red-600 text-white text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded inline-block">
-                        {p.badge || `${p.discountPercent}% OFF`}
-                      </span>
-                      <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded font-mono">
-                        Commission: {commVal}%
-                      </span>
-                    </div>
-
-                    <div className="w-full h-[120px] sm:h-[140px] rounded-lg overflow-hidden bg-black mb-1.5">
-                      <img 
-                        src={p.image} 
-                        alt={p.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition duration-300" 
-                        loading="lazy"
-                      />
-                    </div>
-                    
-                    <h4 className="text-xs sm:text-sm font-bold text-white line-clamp-1 mb-1 group-hover:text-[#FFD580] transition">
-                      {p.name}
-                    </h4>
-                    
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="text-[#FFD580] font-bold text-xs sm:text-sm font-mono">
-                        ৳{p.discountPrice}
+                  Show All Products
+                </button>
+              </div>
+            )
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3.5">
+              {filteredProducts.map((p, idx) => {
+                const commVal = p.commissionPercent || 10;
+                return (
+                  <div 
+                    key={`prod-${p.id || idx}-${idx}`}
+                    onClick={() => openProductDetail(p)}
+                    className="bg-[#1c1c1c] border border-gray-800 rounded-xl p-2 sm:p-2.5 cursor-pointer hover:border-[#FFD580]/60 transition flex flex-col justify-between group shadow-md"
+                  >
+                    <div>
+                      {/* Top Badges: Discount/Tag + Green Commission Badge */}
+                      <div className="flex items-center justify-between gap-1 mb-1.5">
+                        <span className="bg-red-600 text-white text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded inline-block">
+                          {p.badge || `${p.discountPercent}% OFF`}
+                        </span>
+                        <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded font-mono">
+                          Commission: {commVal}%
+                        </span>
                       </div>
-                      <s className="text-gray-500 text-[10px] sm:text-xs font-mono">
-                        ৳{p.originalPrice}
-                      </s>
+
+                      <div className="w-full h-[120px] sm:h-[140px] rounded-lg overflow-hidden bg-black mb-1.5">
+                        <img 
+                          src={p.image} 
+                          alt={p.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition duration-300" 
+                          loading="lazy"
+                        />
+                      </div>
+                      
+                      <h4 className="text-xs sm:text-sm font-bold text-white line-clamp-1 mb-1 group-hover:text-[#FFD580] transition">
+                        {p.name}
+                      </h4>
+                      
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="text-[#FFD580] font-bold text-xs sm:text-sm font-mono">
+                          ৳{p.discountPrice}
+                        </div>
+                        <s className="text-gray-500 text-[10px] sm:text-xs font-mono">
+                          ৳{p.originalPrice}
+                        </s>
+                      </div>
+                    </div>
+
+                    {/* Two Buttons Side by Side */}
+                    <div className="grid grid-cols-2 gap-1 pt-1.5 border-t border-gray-800/80">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleAddToCart(p);
+                        }}
+                        className="bg-[#FFD580] hover:bg-amber-300 text-black py-1.5 px-1 rounded-lg font-bold text-[10px] sm:text-[11px] cursor-pointer transition shadow text-center truncate"
+                      >
+                        + Add
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleBuyNow(p);
+                        }}
+                        className="bg-rose-600 hover:bg-rose-500 text-white py-1.5 px-1 rounded-lg font-bold text-[10px] sm:text-[11px] cursor-pointer transition shadow text-center truncate"
+                      >
+                        Buy Now
+                      </button>
                     </div>
                   </div>
-
-                  {/* Two Buttons Side by Side */}
-                  <div className="grid grid-cols-2 gap-1 pt-1.5 border-t border-gray-800/80">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleAddToCart(p);
-                      }}
-                      className="bg-[#FFD580] hover:bg-amber-300 text-black py-1.5 px-1 rounded-lg font-bold text-[10px] sm:text-[11px] cursor-pointer transition shadow text-center truncate"
-                    >
-                      + Add
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleBuyNow(p);
-                      }}
-                      className="bg-rose-600 hover:bg-rose-500 text-white py-1.5 px-1 rounded-lg font-bold text-[10px] sm:text-[11px] cursor-pointer transition shadow text-center truncate"
-                    >
-                      Buy Now
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
 
         </main>
       )}

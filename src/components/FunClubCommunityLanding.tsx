@@ -195,13 +195,13 @@ export const FunClubCommunityLanding: React.FC<FunClubCommunityLandingProps> = (
     return { ...DEFAULT_COMMUNITY_CONFIG, ...config };
   });
 
-  // Sync when prop config updates
+  // Sync when prop config updates (Firestore is authoritative source of truth)
   useEffect(() => {
     if (config) {
       setLocalConfig(prev => ({
         ...prev,
         ...config,
-        logoBase64: prev.logoBase64 || config.logoBase64 || "",
+        logoBase64: config.logoBase64 ?? prev.logoBase64 ?? "",
         tagline: config.tagline || prev.tagline || "OFFICIAL EARNING PLATFORM"
       }));
     }
@@ -613,7 +613,7 @@ export const FunClubCommunityLanding: React.FC<FunClubCommunityLandingProps> = (
       <section 
         className="text-center px-4 relative overflow-hidden select-none"
         style={{
-          padding: '90px 20px 70px',
+          padding: 'clamp(48px, 8vh, 90px) 16px clamp(44px, 7vh, 70px)',
           backgroundColor: '#0A0A1A',
           backgroundImage: `
             radial-gradient(circle at 20% 30%, rgba(212,175,55,0.15) 0%, transparent 50%),
@@ -662,7 +662,7 @@ export const FunClubCommunityLanding: React.FC<FunClubCommunityLandingProps> = (
               marginBottom: '15px',
               letterSpacing: '0.5px'
             }}
-            className="shadow-md"
+            className="shadow-md max-w-full"
           >
             <LogoDisplay size="w-4 h-4 rounded-full" textSize="text-[8px]" logoBase64={effectiveConfig.logoBase64} />
             <span>★ {effectiveConfig.badgeName || 'FUN CLUB EARNING COMMUNITY'}</span>
@@ -671,21 +671,21 @@ export const FunClubCommunityLanding: React.FC<FunClubCommunityLandingProps> = (
           {/* Heading with Gold Gradient text-fill and glow */}
           <h1 
             style={{
-              fontSize: 'clamp(34px, 6vw, 44px)',
+              fontSize: 'clamp(30px, 6vw, 44px)',
               fontWeight: 900,
-              lineHeight: 0.95,
+              lineHeight: 0.98,
               margin: 0,
               textShadow: '0 0 30px rgba(212,175,55,0.5)'
             }}
-            className="text-white"
+            className="text-white break-words"
           >
             {effectiveConfig.heroTitle1 || 'FUN CLUB'}{' '}
             <span 
               style={{
                 color: '#D4AF37',
                 display: 'block',
-                fontSize: 'clamp(28px, 5vw, 38px)',
-                letterSpacing: '2px',
+                fontSize: 'clamp(22px, 4.8vw, 38px)',
+                letterSpacing: '1.5px',
                 background: 'linear-gradient(90deg, #D4AF37, #FFD700, #D4AF37)',
                 WebkitBackgroundClip: 'text',
                 WebkitTextFillColor: 'transparent'
@@ -699,8 +699,8 @@ export const FunClubCommunityLanding: React.FC<FunClubCommunityLandingProps> = (
           {/* Emotional Line from ADMIN_CONFIG */}
           <div 
             style={{
-              marginTop: '18px',
-              fontSize: '19px',
+              marginTop: '16px',
+              fontSize: 'clamp(16px, 2.5vw, 19px)',
               color: '#EAEAEA',
               lineHeight: 1.5
             }}

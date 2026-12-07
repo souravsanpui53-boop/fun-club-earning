@@ -12,14 +12,35 @@
   box-sizing: border-box !important;
 }
 
+html {
+  zoom: 0.75;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  min-height: 100%;
+  overflow-x: hidden !important;
+  overflow-x: clip !important;
+}
+
 html, body {
   margin: 0 !important;
   padding: 0 !important;
   overflow-x: hidden !important;
+  overflow-x: clip !important;
   background: #0a0418 !important;
   color: #fff;
   font-family: Arial, sans-serif;
-  min-height: 100vh;
+  min-height: 133.33vh;
+}
+
+@supports not (zoom: 0.75) {
+  body {
+    transform: scale(0.75);
+    transform-origin: top center;
+    width: 133.33% !important;
+    position: relative;
+    left: -16.665%;
+    min-height: 133.33vh;
+  }
 }
 
 .app, .app-container, .main-container {
@@ -30,7 +51,7 @@ html, body {
   padding-bottom: 90px !important;
   overflow: visible !important;
   background: #0a0418 !important;
-  min-height: 100vh !important;
+  min-height: 133.33vh !important;
 }
 
 body.modal-open {

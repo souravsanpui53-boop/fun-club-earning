@@ -95,7 +95,7 @@ export const ReferTeamModal: React.FC<ReferTeamModalProps> = ({
     return true;
   });
 
-  const referralLink = `${CANONICAL_APP_URL}?ref=${myId}`;
+  const referralLink = `${CANONICAL_APP_URL}/?ref=${myId}`;
 
   const handleCopyCode = () => {
     playSound('coin');
@@ -113,7 +113,7 @@ export const ReferTeamModal: React.FC<ReferTeamModalProps> = ({
 
   const handleShareWhatsApp = () => {
     playSound('click');
-    const waText = encodeURIComponent(`Join my student team on FUN CLUB! Link: ${referralLink}`);
+    const waText = encodeURIComponent(referralLink);
     window.open(`https://wa.me/?text=${waText}`, '_blank');
   };
 

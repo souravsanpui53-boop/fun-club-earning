@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { updateSettingsFirestore } from "../lib/firebase";
+import { getCachedAppSettings, subscribeToSettings, updateSettingsFirestore } from "../lib/firebase";
 
 export interface WithdrawalSystemConfig {
   enable: boolean;
@@ -21,6 +21,10 @@ export const DEFAULT_WITHDRAW_CONFIG: WithdrawalSystemConfig = {
 
 export default function StudentWithdrawalSystem({ onSave }: { onSave?: (config: WithdrawalSystemConfig) => void }) {
   const [config, setConfig] = useState<WithdrawalSystemConfig>(() => {
+    const cached = getCachedAppSettings().withdrawConfig;
+    if (cached) {
+      return { ...DEFAULT_WITHDRAW_CONFIG, ...cached };
+    }
     try {
       const saved = localStorage.getItem("withdrawConfig");
       if (saved) {
@@ -32,17 +36,29 @@ export default function StudentWithdrawalSystem({ onSave }: { onSave?: (config: 
     return DEFAULT_WITHDRAW_CONFIG;
   });
 
+  useEffect(() => {
+    const unsub = subscribeToSettings((settings) => {
+      if (settings.withdrawConfig) {
+        const merged = { ...DEFAULT_WITHDRAW_CONFIG, ...settings.withdrawConfig };
+        setConfig(merged);
+        try {
+          localStorage.setItem("withdrawConfig", JSON.stringify(merged));
+        } catch {}
+      }
+    });
+    return () => unsub();
+  }, []);
+
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   const save = async () => {
     localStorage.setItem("withdrawConfig", JSON.stringify(config));
     try {
-      // Sync to Firestore settings as well
       await updateSettingsFirestore({
         withdrawConfig: config,
-      } as any);
+      });
     } catch (err) {
-      console.warn("Firestore sync skipped:", err);
+      console.warn("Firestore sync warn:", err);
     }
 
     if (onSave) {
@@ -50,7 +66,6 @@ export default function StudentWithdrawalSystem({ onSave }: { onSave?: (config: 
     }
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2500);
-    alert(`✅ Saved! Pending Fee: ${config.pendingFee} Taka`);
   };
 
   return (

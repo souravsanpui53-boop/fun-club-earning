@@ -516,13 +516,18 @@ export const BhitorerStoreControlDashboard: React.FC<BhitorerStoreControlDashboa
 
   const handleQuickToggleProductVisibility = async (prod: BhitorerProduct) => {
     playSound('click');
-    const nextList = await upsertBhitorerProduct({
-      ...prod,
-      isVisible: prod.isVisible === false,
-      updatedAt: new Date().toISOString(),
-    });
-    setProducts(nextList);
-    showToast(prod.isVisible === false ? 'Product is now Visible' : 'Product hidden');
+    try {
+      const nextList = await upsertBhitorerProduct({
+        ...prod,
+        isVisible: prod.isVisible === false,
+        updatedAt: new Date().toISOString(),
+      });
+      setProducts(nextList);
+      showToast(prod.isVisible === false ? 'Product is now Visible' : 'Product hidden');
+    } catch {
+      playSound('lose');
+      showToast('Failed to update product in database. Please check connection.');
+    }
   };
 
   const handleChangeOrderStatus = async (order: BhitorerOrder, nextStatus: string) => {
@@ -1013,7 +1018,7 @@ export const BhitorerStoreControlDashboard: React.FC<BhitorerStoreControlDashboa
     setFormError(null);
     try {
       const existing = editingId ? products.find((p) => p.id === editingId) : undefined;
-      const fallbackImage = existing?.image || products[0]?.image || '';
+      const fallbackImage = existing?.image || '';
       const finalImages = photos.length > 0 ? photos : fallbackImage ? [fallbackImage] : [];
       const finalReg = regNum > 0 ? regNum : oldNum > 0 ? oldNum : memNum;
       const finalOld = oldNum > 0 ? oldNum : finalReg;
@@ -1061,11 +1066,16 @@ export const BhitorerStoreControlDashboard: React.FC<BhitorerStoreControlDashboa
       const nextList = await upsertBhitorerProduct(payload);
       setProducts(nextList);
       playSound('win');
-      showToast(editingId ? 'Product updated successfully' : 'Product saved to Bhitorer Store');
+      showToast(editingId ? 'Product updated successfully' : 'Product saved permanently');
       setPage('home');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {
-      setFormError('Failed to save product. Please try again.');
+    } catch (err) {
+      playSound('lose');
+      setFormError(
+        err instanceof Error && err.message
+          ? `Failed to save product: ${err.message}`
+          : 'Failed to save product to database. Please check connection and try again.'
+      );
     } finally {
       setIsSaving(false);
     }
@@ -1290,7 +1300,9 @@ export const BhitorerStoreControlDashboard: React.FC<BhitorerStoreControlDashboa
             {products.length === 0 ? (
               <div className="bg-[#24244a] rounded-[15px] p-8 text-center mt-2">
                 <ShoppingBag className="w-9 h-9 text-[#ff8fb0] mx-auto mb-2 opacity-80" />
-                <p className="text-sm font-bold text-white">No products added yet</p>
+                <p className="text-sm font-bold text-white">
+                  No Products Yet - New Original Products Coming Soon
+                </p>
                 <p className="text-xs text-[#aaa] mt-1">
                   Tap + Add Product to publish your first member product.
                 </p>
@@ -1593,7 +1605,11 @@ export const BhitorerStoreControlDashboard: React.FC<BhitorerStoreControlDashboa
                 {filteredAllProducts.length === 0 ? (
                   <div className="bg-[#24244a] rounded-[15px] p-8 text-center">
                     <Layers className="w-9 h-9 text-[#ff8fb0] mx-auto mb-2 opacity-80" />
-                    <p className="text-sm font-bold text-white">No matching products</p>
+                    <p className="text-sm font-bold text-white">
+                      {products.length === 0
+                        ? 'No Products Yet - New Original Products Coming Soon'
+                        : 'No matching products'}
+                    </p>
                   </div>
                 ) : (
                   <div className="space-y-2.5">

@@ -72,8 +72,9 @@ import {
   saveStorePaymentConfig,
   subscribeToOuterStoreProducts,
   syncOuterStoreOrdersFromFirestore,
+  upsertBairerProduct,
 } from '../lib/outerStoreSync';
-import { isActiveControlIdGFC001 } from '../lib/firebase';
+import { isActiveGlobalFashionControlId } from '../lib/firebase';
 
 export type { BairerProduct };
 
@@ -124,7 +125,7 @@ export const BairerStoreControlDashboard: React.FC<BairerStoreControlDashboardPr
   const [editingProduct, setEditingProduct] = useState<BairerProduct | null>(null);
   const [pendingDeleteProduct, setPendingDeleteProduct] = useState<BairerProduct | null>(null);
   const [isDeletingProduct, setIsDeletingProduct] = useState<boolean>(false);
-  const canControlDelete = isActiveControlIdGFC001();
+  const canControlDelete = isActiveGlobalFashionControlId();
 
   // 3. Product List - Live Store & Product Detail state
   const [productListSearch, setProductListSearch] = useState('');
@@ -358,21 +359,27 @@ export const BairerStoreControlDashboard: React.FC<BairerStoreControlDashboardPr
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleToggleVisibility = (id: string) => {
+  const handleToggleVisibility = async (id: string) => {
     playSound('click');
-    const nowIso = new Date().toISOString();
-    let changed: BairerProduct | null = null;
-    const next = products.map((p) => {
-      if (p.id !== id) return p;
-      changed = { ...p, isVisible: !p.isVisible, updatedAt: nowIso };
-      return changed;
-    });
-    persistProducts(next);
-    if (changed) void saveSingleBairerProductToFirestore(changed);
+    const target = products.find((p) => p.id === id);
+    if (!target) return;
+    const updated: BairerProduct = {
+      ...target,
+      isVisible: !target.isVisible,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      const next = await upsertBairerProduct(updated);
+      setProducts(next);
+      showToast(updated.isVisible ? 'Product is now Live' : 'Product hidden from store');
+    } catch {
+      playSound('lose');
+      showToast('Failed to update product in database');
+    }
   };
 
   const handleRequestDeleteProduct = (product: BairerProduct) => {
-    if (!isActiveControlIdGFC001()) {
+    if (!isActiveGlobalFashionControlId()) {
       playSound('lose');
       return;
     }
@@ -381,7 +388,7 @@ export const BairerStoreControlDashboard: React.FC<BairerStoreControlDashboardPr
   };
 
   const handleConfirmDeleteProduct = async () => {
-    if (!pendingDeleteProduct || !isActiveControlIdGFC001() || isDeletingProduct) return;
+    if (!pendingDeleteProduct || !isActiveGlobalFashionControlId() || isDeletingProduct) return;
     setIsDeletingProduct(true);
     playSound('click');
     const targetId = pendingDeleteProduct.id;
@@ -396,33 +403,34 @@ export const BairerStoreControlDashboard: React.FC<BairerStoreControlDashboardPr
         showToast('Product deleted');
       } else {
         setPendingDeleteProduct(null);
-        showToast(res.error || 'Only Control ID (GFC001) can delete products.');
+        showToast(res.error || 'Only Global Fashion Control ID can delete products.');
       }
     } finally {
       setIsDeletingProduct(false);
     }
   };
 
-  const handleAdjustStock = (id: string, delta: number) => {
+  const handleAdjustStock = async (id: string, delta: number) => {
     playSound('click');
-    const nowIso = new Date().toISOString();
-    let changed: BairerProduct | null = null;
-    const next = products.map((p) => {
-      if (p.id !== id) return p;
-      const cur = parseNumericStock(p.stock);
-      const base = cur !== null ? cur : 40;
-      const updatedStock = Math.max(0, base + delta);
-      const updatedTotal = Math.max(p.totalStock || updatedStock, updatedStock);
-      changed = {
-        ...p,
-        stock: String(updatedStock),
-        totalStock: updatedTotal,
-        updatedAt: nowIso,
-      };
-      return changed;
-    });
-    persistProducts(next);
-    if (changed) void saveSingleBairerProductToFirestore(changed);
+    const target = products.find((p) => p.id === id);
+    if (!target) return;
+    const cur = parseNumericStock(target.stock);
+    const base = cur !== null ? cur : 40;
+    const updatedStock = Math.max(0, base + delta);
+    const updatedTotal = Math.max(target.totalStock || updatedStock, updatedStock);
+    const updated: BairerProduct = {
+      ...target,
+      stock: String(updatedStock),
+      totalStock: updatedTotal,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      const next = await upsertBairerProduct(updated);
+      setProducts(next);
+    } catch {
+      playSound('lose');
+      showToast('Failed to save stock update');
+    }
   };
 
   // Confirm / Deliver / Return order by ID & auto-decrement matching product stock
@@ -440,30 +448,32 @@ export const BairerStoreControlDashboard: React.FC<BairerStoreControlDashboardPr
       const prodId = target.product?.id;
       const prodName = (target.product?.name || '').toLowerCase();
 
-      let matched = false;
+      let matchedProduct: BairerProduct | null = null;
       const updatedProducts = products.map((p, idx) => {
         const isMatch =
           (prodId && p.id === prodId) ||
           (prodName && p.name.toLowerCase() === prodName) ||
           (!prodId && idx === 0);
 
-        if (isMatch && !matched) {
-          matched = true;
+        if (isMatch && !matchedProduct) {
           const curStock = parseNumericStock(p.stock);
           if (curStock !== null) {
             const newStock = Math.max(0, curStock - orderQty);
-            return {
+            matchedProduct = {
               ...p,
               stock: String(newStock),
               totalStock: p.totalStock || Math.max(curStock, newStock),
+              updatedAt: new Date().toISOString(),
             };
+            return matchedProduct;
           }
         }
         return p;
       });
 
-      if (matched) {
+      if (matchedProduct) {
         persistProducts(updatedProducts);
+        void saveSingleBairerProductToFirestore(matchedProduct).catch(() => {});
         stockWasDeducted = true;
       }
     }
@@ -2215,7 +2225,11 @@ export const BairerStoreControlDashboard: React.FC<BairerStoreControlDashboardPr
               {/* Product Cards List */}
               {filteredLiveProducts.length === 0 ? (
                 <div className="bg-white border border-[#e5d8c5] rounded-[16px] p-8 text-center space-y-2">
-                  <p className="text-sm font-bold text-[#6b543f]">No matching products found</p>
+                  <p className="text-sm font-bold text-[#6b543f]">
+                    {products.length === 0
+                      ? 'No Products Yet - New Original Products Coming Soon'
+                      : 'No matching products found'}
+                  </p>
                   <button
                     type="button"
                     onClick={openAddForm}

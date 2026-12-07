@@ -56,7 +56,7 @@ export const COUNTRY_CODES: CountryCodeOption[] = [
   { code: '+966', country: 'Saudi Arabia', flag: '🇸🇦', currency: 'SAR' },
 ];
 
-export const CANONICAL_APP_URL = 'https://fun-club-arcade-collection-1.ai.studio';
+export const CANONICAL_APP_URL = 'https://funclubearning.com';
 
 export interface LeadSubmission {
   id: string;

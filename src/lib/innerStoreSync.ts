@@ -11,7 +11,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { db, isActiveControlIdGFC001, newDb } from './firebase';
+import { db, isActiveGlobalFashionControlId, newDb } from './firebase';
 import shirtImg from '../assets/images/bhitorer_premium_shirt_1795527258087.jpg';
 import jacketImg from '../assets/images/bhitorer_premium_jacket_1795527259103.jpg';
 import watchImg from '../assets/images/bhitorer_premium_watch_1795527259104.jpg';
@@ -290,84 +290,25 @@ export function saveInnerDeliveryAreasConfig(config: BhitorerDeliveryAreasConfig
   } catch {}
 }
 
-export const DEFAULT_BHITORER_PRODUCTS: BhitorerProduct[] = [
-  {
-    id: 'bh_1',
-    name: 'Premium Shirt',
-    category: 'jama',
-    sizeType: 'shirt',
-    sizes: ['S', 'M', 'L', 'XL', 'XXL'],
-    selectedSize: 'M',
-    regularPrice: 2499,
-    oldPrice: 2499,
-    memberPrice: 1999,
-    discountPercent: calculateDiscountPercent(2499, 1999),
-    commissionPercent: 10,
-    earnAmount: calculateCommissionEarn(1999, 10),
-    stock: '40',
-    rating: '4.9',
-    quantity: 1,
-    area1Name: DEFAULT_INNER_DELIVERY_AREAS.area1Name,
-    area1Charge: DEFAULT_INNER_DELIVERY_AREAS.area1Charge,
-    area2Name: DEFAULT_INNER_DELIVERY_AREAS.area2Name,
-    area2Charge: DEFAULT_INNER_DELIVERY_AREAS.area2Charge,
-    image: shirtImg,
-    images: [shirtImg],
-    description: 'Tailored premium cotton button-down shirt for verified Fun Club members.',
-    isVisible: true,
-  },
-  {
-    id: 'bh_2',
-    name: 'Premium Jacket',
-    category: 'jama',
-    sizeType: 'shirt',
-    sizes: ['S', 'M', 'L', 'XL', 'XXL'],
-    selectedSize: 'L',
-    regularPrice: 5999,
-    oldPrice: 5999,
-    memberPrice: 4999,
-    discountPercent: calculateDiscountPercent(5999, 4999),
-    commissionPercent: 12,
-    earnAmount: calculateCommissionEarn(4999, 12),
-    stock: '40',
-    rating: '4.8',
-    quantity: 1,
-    area1Name: DEFAULT_INNER_DELIVERY_AREAS.area1Name,
-    area1Charge: DEFAULT_INNER_DELIVERY_AREAS.area1Charge,
-    area2Name: DEFAULT_INNER_DELIVERY_AREAS.area2Name,
-    area2Charge: DEFAULT_INNER_DELIVERY_AREAS.area2Charge,
-    image: jacketImg,
-    images: [jacketImg],
-    description: 'Heavyweight tailored bomber jacket with matte metallic hardware.',
-    isVisible: true,
-  },
-  {
-    id: 'bh_3',
-    name: 'Premium Watch',
-    category: 'watch',
-    sizeType: 'none',
-    sizes: [],
-    noSize: true,
-    selectedSize: 'Free Size',
-    regularPrice: 9999,
-    oldPrice: 9999,
-    memberPrice: 8999,
-    discountPercent: calculateDiscountPercent(9999, 8999),
-    commissionPercent: 15,
-    earnAmount: calculateCommissionEarn(8999, 15),
-    stock: '40',
-    rating: '4.9',
-    quantity: 1,
-    area1Name: DEFAULT_INNER_DELIVERY_AREAS.area1Name,
-    area1Charge: DEFAULT_INNER_DELIVERY_AREAS.area1Charge,
-    area2Name: DEFAULT_INNER_DELIVERY_AREAS.area2Name,
-    area2Charge: DEFAULT_INNER_DELIVERY_AREAS.area2Charge,
-    image: watchImg,
-    images: [watchImg],
-    description: 'Classic rose-gold analog timepiece with genuine leather strap.',
-    isVisible: true,
-  },
-];
+export const DEMO_INNER_PRODUCT_IDS = new Set<string>([
+  'bh_1',
+  'bh_2',
+  'bh_3',
+  'gfh-1',
+  'gfh-2',
+  'gfh-3',
+  'gfh-4',
+  'gfh-5',
+  'gfh-6',
+  'gfh-7',
+  'gfh-8',
+  'gfh-9',
+  'gfh-10',
+  'gfh-11',
+  'gfh-12',
+]);
+
+export const DEFAULT_BHITORER_PRODUCTS: BhitorerProduct[] = [];
 
 function stripUndefinedDeep<T>(val: T): T {
   if (Array.isArray(val)) {
@@ -522,77 +463,182 @@ function normalizeBhitorerProduct(raw: Partial<BhitorerProduct> & { id: string }
   };
 }
 
+function sortBhitorerProducts(list: BhitorerProduct[]): BhitorerProduct[] {
+  return [...list].sort((a, b) => {
+    const aTime = Date.parse(String(a.createdAt || a.updatedAt || '')) || 0;
+    const bTime = Date.parse(String(b.createdAt || b.updatedAt || '')) || 0;
+    return bTime - aTime;
+  });
+}
+
+function writeInnerProductsCache(products: BhitorerProduct[]): void {
+  try {
+    localStorage.setItem(INNER_STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
+    localStorage.setItem(INNER_STORAGE_KEYS.INITIALIZED, 'true');
+  } catch {}
+}
+
+function recompressDataUrl(
+  dataUrl: string,
+  maxSide: number,
+  quality: number
+): Promise<string> {
+  if (!dataUrl.startsWith('data:image/')) return Promise.resolve(dataUrl);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let { width, height } = img;
+        if (!width || !height) {
+          resolve(dataUrl);
+          return;
+        }
+        if (width > maxSide || height > maxSide) {
+          if (width >= height) {
+            height = Math.round((height * maxSide) / width);
+            width = maxSide;
+          } else {
+            width = Math.round((width * maxSide) / height);
+            height = maxSide;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, width);
+        canvas.height = Math.max(1, height);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const out = canvas.toDataURL('image/jpeg', quality);
+        resolve(out && out.length < dataUrl.length ? out : dataUrl);
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+async function fitInnerImagesForFirestore(
+  images: string[],
+  maxTotalBytes = 760000
+): Promise<string[]> {
+  const clean = images.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 8);
+  const totalLen = (arr: string[]) => arr.reduce((sum, s) => sum + s.length, 0);
+  if (totalLen(clean) <= maxTotalBytes) return clean;
+
+  let current = [...clean];
+  const passes: Array<[number, number]> = [
+    [540, 0.72],
+    [420, 0.62],
+    [320, 0.55],
+    [240, 0.48],
+  ];
+  for (const [maxSide, quality] of passes) {
+    current = await Promise.all(
+      current.map((src) => recompressDataUrl(src, maxSide, quality))
+    );
+    if (totalLen(current) <= maxTotalBytes) return current;
+  }
+
+  const trimmed: string[] = [];
+  let acc = 0;
+  for (const src of current) {
+    if (trimmed.length === 0 || acc + src.length <= maxTotalBytes) {
+      trimmed.push(src);
+      acc += src.length;
+    }
+  }
+  return trimmed;
+}
+
+async function cleanupDemoInnerProductsOnce(): Promise<void> {
+  try {
+    if (localStorage.getItem('cleanup_demo_inner_products_v1') === 'true') return;
+    for (const demoId of DEMO_INNER_PRODUCT_IDS) {
+      for (const targetDb of [db, newDb]) {
+        try {
+          await deleteDoc(doc(targetDb, 'inner_store_products', demoId));
+        } catch {}
+      }
+    }
+    localStorage.setItem('cleanup_demo_inner_products_v1', 'true');
+  } catch {}
+}
+
 export function getBhitorerProducts(): BhitorerProduct[] {
-  const deletedIds = new Set(getLocalDeletedIds());
   try {
     const raw = localStorage.getItem(INNER_STORAGE_KEYS.PRODUCTS);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        const filtered = parsed
-          .filter((p) => p && p.id && !deletedIds.has(String(p.id)))
-          .map((p) => normalizeBhitorerProduct(p));
-        if (filtered.length > 0) {
-          return filtered;
+        const filtered = sortBhitorerProducts(
+          parsed
+            .filter(
+              (p) =>
+                p &&
+                p.id &&
+                !DEMO_INNER_PRODUCT_IDS.has(String(p.id))
+            )
+            .map((p) => normalizeBhitorerProduct(p))
+        );
+        if (filtered.length !== parsed.length) {
+          writeInnerProductsCache(filtered);
         }
-        if (localStorage.getItem(INNER_STORAGE_KEYS.INITIALIZED) === 'true') {
-          return [];
-        }
+        return filtered;
       }
     }
   } catch {}
 
-  const seeded = DEFAULT_BHITORER_PRODUCTS.filter((p) => !deletedIds.has(p.id)).map((p) =>
-    normalizeBhitorerProduct(p)
-  );
-  try {
-    localStorage.setItem(INNER_STORAGE_KEYS.PRODUCTS, JSON.stringify(seeded));
-    localStorage.setItem(INNER_STORAGE_KEYS.INITIALIZED, 'true');
-  } catch {}
-  return seeded;
+  writeInnerProductsCache([]);
+  return [];
 }
 
 export async function saveSingleBhitorerProductToFirestore(
   product: BhitorerProduct
-): Promise<void> {
-  if (!product || !product.id) return;
-  const normalized = normalizeBhitorerProduct(product);
-  const payload = stripUndefinedDeep({
-    ...normalized,
-    updatedAt: normalized.updatedAt || new Date().toISOString(),
-  });
-
-  for (const targetDb of [db, newDb]) {
-    try {
-      await setDoc(doc(targetDb, 'inner_store_products', String(normalized.id)), payload, {
-        merge: true,
-      });
-    } catch {
-      try {
-        const compactPayload = {
-          ...payload,
-          images: payload.image ? [payload.image] : payload.images.slice(0, 1),
-        };
-        await setDoc(
-          doc(targetDb, 'inner_store_products', String(normalized.id)),
-          compactPayload,
-          { merge: true }
-        );
-      } catch {}
-    }
+): Promise<BhitorerProduct> {
+  if (!product || !product.id) {
+    throw new Error('Invalid product ID.');
   }
+  const normalized = normalizeBhitorerProduct(product);
+  const rawImages =
+    normalized.images && normalized.images.length > 0
+      ? normalized.images
+      : normalized.image
+      ? [normalized.image]
+      : [];
+  const fittedImages = await fitInnerImagesForFirestore(rawImages);
+  const finalProduct: BhitorerProduct = {
+    ...normalized,
+    image: fittedImages[0] || normalized.image,
+    images: fittedImages.length > 0 ? fittedImages : normalized.images,
+    updatedAt: normalized.updatedAt || new Date().toISOString(),
+  };
+
+  const payload = stripUndefinedDeep(finalProduct);
+
+  // Authoritative primary Firestore master write (must succeed)
+  await setDoc(doc(db, 'inner_store_products', String(finalProduct.id)), payload);
+
+  // Secondary Firestore mirror (best-effort)
+  try {
+    await setDoc(doc(newDb, 'inner_store_products', String(finalProduct.id)), payload);
+  } catch {}
+
+  return finalProduct;
 }
 
 export function saveBhitorerProducts(products: BhitorerProduct[]): BhitorerProduct[] {
-  const normalized = products.map((p) => normalizeBhitorerProduct(p));
-  try {
-    localStorage.setItem(INNER_STORAGE_KEYS.PRODUCTS, JSON.stringify(normalized));
-    localStorage.setItem(INNER_STORAGE_KEYS.INITIALIZED, 'true');
-  } catch {}
+  const normalized = sortBhitorerProducts(
+    products
+      .filter((p) => p && p.id && !DEMO_INNER_PRODUCT_IDS.has(String(p.id)))
+      .map((p) => normalizeBhitorerProduct(p))
+  );
+  writeInnerProductsCache(normalized);
   window.dispatchEvent(new Event(INNER_STORE_EVENTS.PRODUCTS));
-  for (const item of normalized) {
-    void saveSingleBhitorerProductToFirestore(item);
-  }
   return normalized;
 }
 
@@ -603,19 +649,20 @@ export async function upsertBhitorerProduct(
     ...product,
     updatedAt: new Date().toISOString(),
   });
-  const current = getBhitorerProducts();
-  const existsIdx = current.findIndex((p) => String(p.id) === String(normalized.id));
-  const next =
-    existsIdx >= 0
-      ? current.map((p, idx) => (idx === existsIdx ? normalized : p))
-      : [normalized, ...current];
 
-  try {
-    localStorage.setItem(INNER_STORAGE_KEYS.PRODUCTS, JSON.stringify(next));
-    localStorage.setItem(INNER_STORAGE_KEYS.INITIALIZED, 'true');
-  } catch {}
+  // Persist to authoritative Firestore master database first
+  const savedProduct = await saveSingleBhitorerProductToFirestore(normalized);
+
+  const current = getBhitorerProducts();
+  const existsIdx = current.findIndex((p) => String(p.id) === String(savedProduct.id));
+  const next = sortBhitorerProducts(
+    existsIdx >= 0
+      ? current.map((p, idx) => (idx === existsIdx ? savedProduct : p))
+      : [savedProduct, ...current]
+  );
+
+  writeInnerProductsCache(next);
   window.dispatchEvent(new Event(INNER_STORE_EVENTS.PRODUCTS));
-  await saveSingleBhitorerProductToFirestore(normalized);
   return next;
 }
 
@@ -627,19 +674,12 @@ export async function deleteBhitorerProductSafe(
   products: BhitorerProduct[];
   error?: string;
 }> {
-  if (!skipGuard && !isActiveControlIdGFC001()) {
-    const hasAdminSession = Boolean(
-      localStorage.getItem('subadmin_user') ||
-      localStorage.getItem('userRole') ||
-      localStorage.getItem('control_id_token')
-    );
-    if (!hasAdminSession) {
-      return {
-        success: false,
-        products: getBhitorerProducts(),
-        error: 'Only Control ID (GFC001) can delete Bhitorer Store products.',
-      };
-    }
+  if (!skipGuard && !isActiveGlobalFashionControlId()) {
+    return {
+      success: false,
+      products: getBhitorerProducts(),
+      error: 'Only Global Fashion Control ID can delete Member Store products.',
+    };
   }
 
   const targetId = String(productId || '').trim();
@@ -651,13 +691,25 @@ export async function deleteBhitorerProductSafe(
     };
   }
 
+  // Delete directly from authoritative master Firestore first
+  try {
+    await deleteDoc(doc(db, 'inner_store_products', targetId));
+  } catch (err) {
+    return {
+      success: false,
+      products: getBhitorerProducts(),
+      error: err instanceof Error ? err.message : 'Failed to delete product from database.',
+    };
+  }
+
+  // Mirror delete to secondary Firestore (best-effort)
+  try {
+    await deleteDoc(doc(newDb, 'inner_store_products', targetId));
+  } catch {}
+
   const current = getBhitorerProducts();
   const next = current.filter((p) => String(p.id) !== targetId);
-
-  try {
-    localStorage.setItem(INNER_STORAGE_KEYS.PRODUCTS, JSON.stringify(next));
-    localStorage.setItem(INNER_STORAGE_KEYS.INITIALIZED, 'true');
-  } catch {}
+  writeInnerProductsCache(next);
 
   const deletedIds = Array.from(new Set([...getLocalDeletedIds(), targetId]));
   saveLocalDeletedIds(deletedIds);
@@ -673,33 +725,10 @@ export async function deleteBhitorerProductSafe(
         { merge: true }
       );
     } catch {}
-    try {
-      await deleteDoc(doc(targetDb, 'inner_store_products', targetId));
-    } catch {}
   }
 
   window.dispatchEvent(new Event(INNER_STORE_EVENTS.PRODUCTS));
   return { success: true, products: next };
-}
-
-async function fetchInnerStoreDeletedIds(): Promise<string[]> {
-  const prodSet = new Set<string>(getLocalDeletedIds());
-  for (const targetDb of [db, newDb]) {
-    try {
-      const snap = await getDoc(doc(targetDb, 'settings', 'inner_store_meta'));
-      if (snap.exists()) {
-        const data = snap.data() as { deletedProductIds?: unknown[] };
-        if (Array.isArray(data?.deletedProductIds)) {
-          data.deletedProductIds.forEach((id) => {
-            if (id) prodSet.add(String(id).trim());
-          });
-        }
-      }
-    } catch {}
-  }
-  const deletedProductIds = Array.from(prodSet);
-  saveLocalDeletedIds(deletedProductIds);
-  return deletedProductIds;
 }
 
 let isSyncingInnerProducts = false;
@@ -708,101 +737,25 @@ export async function syncBhitorerProductsFromFirestore(): Promise<BhitorerProdu
   if (isSyncingInnerProducts) return getBhitorerProducts();
   isSyncingInnerProducts = true;
   try {
-    const deletedIds = await fetchInnerStoreDeletedIds();
-    const deletedSet = new Set(deletedIds);
+    await cleanupDemoInnerProductsOnce();
 
-    const remoteMap = new Map<string, BhitorerProduct>();
-    for (const targetDb of [db, newDb]) {
-      try {
-        const snap = await getDocs(collection(targetDb, 'inner_store_products'));
-        snap.forEach((d) => {
-          const data = normalizeBhitorerProduct({
+    const snap = await getDocs(collection(db, 'inner_store_products'));
+    const authoritativeList = sortBhitorerProducts(
+      snap.docs
+        .map((d) =>
+          normalizeBhitorerProduct({
             id: d.id,
             ...(d.data() as Partial<BhitorerProduct>),
-          });
-          if (!data.id || deletedSet.has(String(data.id))) return;
-          const prev = remoteMap.get(data.id);
-          if (!prev) {
-            remoteMap.set(data.id, data);
-          } else {
-            const prevTime = Date.parse(String(prev.updatedAt || '')) || 0;
-            const curTime = Date.parse(String(data.updatedAt || '')) || 0;
-            if (curTime > prevTime) {
-              remoteMap.set(data.id, data);
-            }
-          }
-        });
-      } catch {}
-    }
+          })
+        )
+        .filter((p) => p.id && !DEMO_INNER_PRODUCT_IDS.has(String(p.id)))
+    );
 
-    let localRawList: BhitorerProduct[] = [];
-    try {
-      const raw = localStorage.getItem(INNER_STORAGE_KEYS.PRODUCTS);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          localRawList = parsed
-            .filter((p) => p && p.id && !deletedSet.has(String(p.id)))
-            .map((p) => normalizeBhitorerProduct(p));
-        }
-      }
-    } catch {}
-
-    const mergedMap = new Map<string, BhitorerProduct>(remoteMap);
-    const localToBackup: BhitorerProduct[] = [];
-
-    for (const localProd of localRawList) {
-      const id = String(localProd.id);
-      if (deletedSet.has(id)) continue;
-      const remoteProd = mergedMap.get(id);
-      if (!remoteProd) {
-        mergedMap.set(id, localProd);
-        localToBackup.push(localProd);
-      } else {
-        const localTime = Date.parse(String(localProd.updatedAt || '')) || 0;
-        const remoteTime = Date.parse(String(remoteProd.updatedAt || '')) || 0;
-        if (localTime > remoteTime) {
-          mergedMap.set(id, localProd);
-          localToBackup.push(localProd);
-        }
-      }
-    }
-
-    if (
-      mergedMap.size === 0 &&
-      localStorage.getItem(INNER_STORAGE_KEYS.INITIALIZED) !== 'true'
-    ) {
-      for (const def of DEFAULT_BHITORER_PRODUCTS) {
-        if (!deletedSet.has(def.id)) {
-          const norm = normalizeBhitorerProduct(def);
-          mergedMap.set(norm.id, norm);
-          localToBackup.push(norm);
-        }
-      }
-    }
-
-    const mergedList = Array.from(mergedMap.values()).sort((a, b) => {
-      const aTime = Date.parse(String(a.updatedAt || a.createdAt || '')) || 0;
-      const bTime = Date.parse(String(b.updatedAt || b.createdAt || '')) || 0;
-      return bTime - aTime;
-    });
-
-    if (
-      mergedList.length > 0 ||
-      localStorage.getItem(INNER_STORAGE_KEYS.INITIALIZED) === 'true'
-    ) {
-      try {
-        localStorage.setItem(INNER_STORAGE_KEYS.PRODUCTS, JSON.stringify(mergedList));
-        localStorage.setItem(INNER_STORAGE_KEYS.INITIALIZED, 'true');
-        window.dispatchEvent(new Event(INNER_STORE_EVENTS.PRODUCTS));
-      } catch {}
-    }
-
-    for (const item of localToBackup) {
-      await saveSingleBhitorerProductToFirestore(item);
-    }
-
-    return mergedList;
+    writeInnerProductsCache(authoritativeList);
+    window.dispatchEvent(new Event(INNER_STORE_EVENTS.PRODUCTS));
+    return authoritativeList;
+  } catch {
+    return getBhitorerProducts();
   } finally {
     isSyncingInnerProducts = false;
   }
@@ -811,60 +764,56 @@ export async function syncBhitorerProductsFromFirestore(): Promise<BhitorerProdu
 export function subscribeToInnerStoreProducts(
   onUpdate?: (products: BhitorerProduct[]) => void
 ): () => void {
-  void syncBhitorerProductsFromFirestore().then((list) => {
-    if (onUpdate) onUpdate(list);
-  });
+  void cleanupDemoInnerProductsOnce();
+
+  let isEmittingFromSnapshot = false;
 
   const handleLocalEvent = () => {
+    if (isEmittingFromSnapshot) return;
     if (onUpdate) onUpdate(getBhitorerProducts());
   };
+  const handleStorageEvent = (e: StorageEvent) => {
+    if (e.key === INNER_STORAGE_KEYS.PRODUCTS && onUpdate) {
+      onUpdate(getBhitorerProducts());
+    }
+  };
+
   window.addEventListener(INNER_STORE_EVENTS.PRODUCTS, handleLocalEvent);
+  window.addEventListener('storage', handleStorageEvent);
 
   const unsub = onSnapshot(
     collection(db, 'inner_store_products'),
     (snap) => {
-      if (snap.empty) return;
-      const deletedSet = new Set(getLocalDeletedIds());
-      const currentLocal = getBhitorerProducts();
-      const mergedMap = new Map<string, BhitorerProduct>();
+      if (snap.metadata.fromCache && snap.empty) {
+        return;
+      }
 
-      currentLocal.forEach((p) => {
-        if (p && p.id && !deletedSet.has(String(p.id))) {
-          mergedMap.set(String(p.id), p);
-        }
-      });
+      const authoritativeList = sortBhitorerProducts(
+        snap.docs
+          .map((d) =>
+            normalizeBhitorerProduct({
+              id: d.id,
+              ...(d.data() as Partial<BhitorerProduct>),
+            })
+          )
+          .filter((p) => p.id && !DEMO_INNER_PRODUCT_IDS.has(String(p.id)))
+      );
 
-      snap.forEach((d) => {
-        const data = normalizeBhitorerProduct({
-          id: d.id,
-          ...(d.data() as Partial<BhitorerProduct>),
-        });
-        if (!data.id || deletedSet.has(String(data.id))) return;
-        const existing = mergedMap.get(String(data.id));
-        if (!existing) {
-          mergedMap.set(String(data.id), data);
-        } else {
-          const curTime = Date.parse(String(existing.updatedAt || '')) || 0;
-          const remTime = Date.parse(String(data.updatedAt || '')) || 0;
-          if (remTime >= curTime) {
-            mergedMap.set(String(data.id), data);
-          }
-        }
-      });
-
-      const mergedList = Array.from(mergedMap.values());
+      writeInnerProductsCache(authoritativeList);
+      isEmittingFromSnapshot = true;
       try {
-        localStorage.setItem(INNER_STORAGE_KEYS.PRODUCTS, JSON.stringify(mergedList));
-        localStorage.setItem(INNER_STORAGE_KEYS.INITIALIZED, 'true');
         window.dispatchEvent(new Event(INNER_STORE_EVENTS.PRODUCTS));
-      } catch {}
-      if (onUpdate) onUpdate(mergedList);
+      } finally {
+        isEmittingFromSnapshot = false;
+      }
+      if (onUpdate) onUpdate(authoritativeList);
     },
     () => {}
   );
 
   return () => {
     window.removeEventListener(INNER_STORE_EVENTS.PRODUCTS, handleLocalEvent);
+    window.removeEventListener('storage', handleStorageEvent);
     try {
       unsub();
     } catch {}

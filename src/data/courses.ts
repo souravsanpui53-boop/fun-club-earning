@@ -42,6 +42,21 @@ export interface CourseDefinition {
 
 export const ALL_COURSES: CourseDefinition[] = [
   {
+    id: 'global_fashion_house',
+    name: 'Global Fashion House',
+    emoji: '👗',
+    tag: 'FASHION',
+    badgeColor: 'from-pink-500 to-rose-600',
+    gradient: 'from-purple-950/95 via-pink-950/80 to-slate-900',
+    subtitle: 'Buy trendy clothes with student discount',
+    category: 'earning',
+    lessonsCount: 1,
+    duration: 'Ongoing',
+    instructor: 'Global Fashion House Team',
+    modules: ['Member Store Access', 'Student Discount & Reseller Commission'],
+    overview: 'Shop trendy fashion products with exclusive Fun Club student discounts and reseller commissions.'
+  },
+  {
     id: 'offer_of_the_week',
     name: 'Offer Of The Week',
     emoji: '🎁',

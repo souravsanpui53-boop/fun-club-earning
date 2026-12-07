@@ -17,21 +17,25 @@ import {
 import confetti from 'canvas-confetti';
 
 import { ALL_GAMES } from './data/games';
-import { ALL_COURSES, CourseDefinition } from './data/courses';
+import { CourseDefinition } from './data/courses';
 import { useEventLabel } from './hooks/useEventLabel';
 import { GameDefinition, NavTab, Quest, TransactionRecord, CANONICAL_APP_URL } from './types';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { 
   ArcadeUser, 
   AppSettings, 
-  DEFAULT_SETTINGS, 
   DEFAULT_VISIBLE_GAMES,
+  TrainingConfig,
+  getCachedAppSettings,
+  getCachedCoursesList,
+  getCachedTrainingConfig,
   db,
   isSubAdminSuspended,
   isStudentSuspended,
   normalizeSingleFullPhone,
   subscribeToUsers, 
   subscribeToSettings, 
+  subscribeToTrainingConfig,
   syncUserToFirestore, 
   seedInitialDataIfEmpty,
   seedInitialCoursesIfEmpty,
@@ -178,7 +182,9 @@ export default function App() {
   const isHomeVisibleRef = useRef<boolean>(true);
   const returnToHamburgerRef = useRef<boolean>(false);
   const [exitHintMessage, setExitHintMessage] = useState<string | null>(null);
-  const [coursesList, setCoursesList] = useState<CourseDefinition[]>(ALL_COURSES);
+  const [coursesList, setCoursesList] = useState<CourseDefinition[]>(() => getCachedCoursesList());
+  const [isCoursesLoaded, setIsCoursesLoaded] = useState<boolean>(() => getCachedCoursesList().length > 0);
+  const [trainingConfig, setTrainingConfig] = useState<TrainingConfig>(() => getCachedTrainingConfig());
   const [selectedCourse, setSelectedCourse] = useState<CourseDefinition | null>(null);
 
   const openPublicStore = () => {
@@ -631,13 +637,7 @@ export default function App() {
           if (!snap.exists()) return;
           const d = snap.data() as any;
           if (isSubAdminSuspended(d)) {
-            setIsControlLoggedIn(false);
-            setIsBairerControlOpen(false);
-            setIsBhitorerControlOpen(false);
-            setIsControlStoreReturn(false);
-            setControlUser(null);
-            localStorage.removeItem('subadmin_user');
-            localStorage.removeItem('userRole');
+            logoutUser({ broadcast: true });
             return;
           }
           setControlUser((prev: any) => {
@@ -660,17 +660,17 @@ export default function App() {
     if (savedUserId) return savedUserId;
     const existing = localStorage.getItem(STORAGE_KEYS.USER_ID);
     if (existing) return existing;
-    const generated = `sourav_stu_00003`;
-    localStorage.setItem(STORAGE_KEYS.USER_ID, generated);
-    return generated;
+    const u = getSavedUserObj();
+    if (u && (u.uid || u.id)) return u.uid || u.id;
+    return '';
   });
 
   const [userStudentId, setUserStudentId] = useState<string>(() => {
     const u = getSavedUserObj();
     if (u && (u.studentId || u.stuId)) return u.studentId || u.stuId;
     const stored = localStorage.getItem(STORAGE_KEYS.STUDENT_ID);
-    if (stored && stored !== 'STU-00001') return stored;
-    return 'STU-00003';
+    if (stored) return stored;
+    return '';
   });
 
   const [userName, setUserName] = useState<string>(() => {
@@ -678,7 +678,7 @@ export default function App() {
     if (u && u.name) return u.name;
     const stored = localStorage.getItem(STORAGE_KEYS.USER_NAME);
     if (stored && stored !== 'Player Lucky') return stored;
-    return 'SOURAV';
+    return '';
   });
 
   const [userPhone, setUserPhone] = useState<string>(() => {
@@ -697,9 +697,9 @@ export default function App() {
 
   const [coins, setCoins] = useState<number>(() => {
     const u = getSavedUserObj();
-    if (u && typeof u.coins === 'number') return u.coins;
+    if (u && typeof u.coins === 'number') return Math.max(0, u.coins);
     const stored = localStorage.getItem(STORAGE_KEYS.COINS);
-    return stored ? Math.max(0, parseInt(stored, 10)) : 3160;
+    return stored ? Math.max(0, parseInt(stored, 10) || 0) : 0;
   });
 
   const [gamesPlayed, setGamesPlayed] = useState<number>(() => {
@@ -756,32 +756,35 @@ export default function App() {
     return () => clearInterval(timer);
   }, [bonusCooldownUntil]);
 
-  // Sync bonus attempts & cooldown to localStorage
+  // Sync bonus attempts & cooldown to localStorage only while student session is active
   useEffect(() => {
+    if (!isStudentAuthenticated) return;
     localStorage.setItem(STORAGE_KEYS.BONUS_ATTEMPTS, bonusAttemptsToday.toString());
-  }, [bonusAttemptsToday]);
+  }, [bonusAttemptsToday, isStudentAuthenticated]);
 
   useEffect(() => {
+    if (!isStudentAuthenticated) return;
     localStorage.setItem(STORAGE_KEYS.BONUS_COOLDOWN_UNTIL, bonusCooldownUntil.toString());
-  }, [bonusCooldownUntil]);
+  }, [bonusCooldownUntil, isStudentAuthenticated]);
 
   // Firestore Real-Time State
   const [firestoreUsers, setFirestoreUsers] = useState<ArcadeUser[]>([]);
-  const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [appSettings, setAppSettings] = useState<AppSettings>(() => getCachedAppSettings());
   const [bannerConfig, setBannerConfig] = useState<BannerConfig | null>(null);
   const [bannerUrl, setBannerUrl] = useState<string>('');
   const [userTransactions, setUserTransactions] = useState<TransactionRecord[]>([]);
 
   // Check if current user is banned or inactive
-  const currentUserRecord = firestoreUsers.find(
-    (u) =>
-      u.uid === userUid ||
-      u.id === userUid ||
-      (userStudentId &&
-        (u.studentId?.toUpperCase() === userStudentId.toUpperCase() ||
-          (u as any).stuId?.toUpperCase() === userStudentId.toUpperCase())) ||
-      (u.phone && u.phone === userPhone)
-  );
+  const currentUserRecord = isStudentAuthenticated
+    ? firestoreUsers.find(
+        (u) =>
+          (userUid && (u.uid === userUid || u.id === userUid)) ||
+          (userStudentId &&
+            (u.studentId?.toUpperCase() === userStudentId.toUpperCase() ||
+              (u as any).stuId?.toUpperCase() === userStudentId.toUpperCase())) ||
+          (userPhone && u.phone && u.phone === userPhone)
+      )
+    : undefined;
   const isBanned = currentUserRecord?.isBanned || false;
   const isActive = currentUserRecord ? (currentUserRecord.isActive !== false) : true;
 
@@ -794,18 +797,21 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  // Sync state to localStorage
+  // Sync state to localStorage only while student session is active
   useEffect(() => {
+    if (!isStudentAuthenticated) return;
     localStorage.setItem(STORAGE_KEYS.COINS, coins.toString());
-  }, [coins]);
+  }, [coins, isStudentAuthenticated]);
 
   useEffect(() => {
+    if (!isStudentAuthenticated) return;
     localStorage.setItem(STORAGE_KEYS.GAMES_PLAYED, gamesPlayed.toString());
-  }, [gamesPlayed]);
+  }, [gamesPlayed, isStudentAuthenticated]);
 
   useEffect(() => {
+    if (!isStudentAuthenticated) return;
     localStorage.setItem(STORAGE_KEYS.LAST_CLAIMED, lastBonusClaimed.toString());
-  }, [lastBonusClaimed]);
+  }, [lastBonusClaimed, isStudentAuthenticated]);
 
   // Clear any legacy referral localStorage keys on load
   useEffect(() => {
@@ -819,7 +825,7 @@ export default function App() {
     seedInitialCoursesIfEmpty();
 
     // Sync current student to Firestore if authenticated
-    if (isStudentAuthenticated) {
+    if (isStudentAuthenticated && userUid) {
       syncUserToFirestore({
         uid: userUid,
         name: userName,
@@ -830,7 +836,7 @@ export default function App() {
         bonusAttemptsToday,
         bonusCooldownUntil,
         isBanned: false,
-        studentId: userStudentId || 'STU-00003',
+        studentId: userStudentId || '',
         referrerId: currentUserRecord?.referrerId || 'DIRECT',
         referrerName: currentUserRecord?.referrerName || 'DIRECT',
         captainId: currentUserRecord?.captainId || 'Not Assigned',
@@ -846,14 +852,14 @@ export default function App() {
     // Subscribe to Firestore users collection
     const unsubUsers = subscribeToUsers((users) => {
       setFirestoreUsers(users);
+      if (!isStudentAuthenticated) return;
       const remoteUser = users.find(
         (u) =>
-          u.uid === userUid ||
-          u.id === userUid ||
+          (userUid && (u.uid === userUid || u.id === userUid)) ||
           (userStudentId &&
             (u.studentId?.toUpperCase() === userStudentId.toUpperCase() ||
               (u as any).stuId?.toUpperCase() === userStudentId.toUpperCase())) ||
-          (u.phone && u.phone === userPhone)
+          (userPhone && u.phone && u.phone === userPhone)
       );
       if (remoteUser) {
         if (isStudentAuthenticated && isStudentSuspended(remoteUser)) {
@@ -906,10 +912,19 @@ export default function App() {
       setAppSettings(settings);
     });
 
-    // Subscribe to User Passbook transactions
-    const unsubTx = subscribeToUserTransactions(userUid, (txs) => {
-      setUserTransactions(txs);
-    });
+    // Subscribe ONLY to currently authenticated student's passbook transactions
+    let unsubTx = () => {};
+    if (isStudentAuthenticated && (userUid || userStudentId)) {
+      unsubTx = subscribeToUserTransactions(
+        userUid,
+        (txs) => {
+          setUserTransactions(txs);
+        },
+        userStudentId
+      );
+    } else {
+      setUserTransactions([]);
+    }
 
     // Subscribe to Banner
     const unsubBanner = subscribeToBanner((b) => {
@@ -918,6 +933,7 @@ export default function App() {
 
     // Subscribe to Courses collection from Firestore
     const unsubCourses = subscribeToCourses((courses) => {
+      setIsCoursesLoaded(true);
       setCoursesList(
         courses.map((c) => {
           if (c.id === 'video_editing') {
@@ -945,6 +961,11 @@ export default function App() {
       );
     });
 
+    // Subscribe to Training Class Config (schedule, Meet link, Logo, ON/OFF)
+    const unsubTraining = subscribeToTrainingConfig((cfg) => {
+      setTrainingConfig(cfg);
+    });
+
     // Subscribe to Home Welcome Banner
     const unsubHomeBanner = subscribeToHomeBanner((url) => {
       setBannerUrl(url);
@@ -965,6 +986,7 @@ export default function App() {
       unsubTx();
       unsubBanner();
       unsubCourses();
+      unsubTraining();
       unsubHomeBanner();
       unsubCommunity();
     };
@@ -988,6 +1010,7 @@ export default function App() {
     const cleanPhone = normalizeSingleFullPhone(userData.phone || '', userData.countryCode);
     const fullStudentData = { ...userData, studentId: stuId, stuId, phone: cleanPhone, countryCode: '' };
 
+    setUserTransactions([]);
     setUserStudentId(stuId);
     setUserUid(userData.uid);
     setUserName(userData.name);
@@ -1068,40 +1091,118 @@ export default function App() {
     setIsAuthModalOpen(false);
   };
 
-  const handleSathiCaptainLogout = () => {
-    setSathiCaptainSession(null);
-    setControlUser(null);
-    localStorage.removeItem("sathi_captain_user");
-    localStorage.removeItem("subadmin_user");
-    if (localStorage.getItem("userRole") === 'sathi_captain') {
-      localStorage.removeItem("userRole");
-    }
+  const [logoutEpoch, setLogoutEpoch] = useState<number>(0);
+  const authChannelRef = useRef<BroadcastChannel | null>(null);
+  const logoutUserRef = useRef<(options?: { broadcast?: boolean }) => void>(() => {});
+
+  const logoutUser = (options: { broadcast?: boolean } = { broadcast: false }) => {
+    const authStorageKeys = [
+      'userRole',
+      'user',
+      'userId',
+      'subadmin_user',
+      'sathi_captain_user',
+      'fun_club_student_data',
+      'fun_admin_email',
+      'fun_admin_pass',
+      'fun_admin_pin',
+      'admin_password',
+      'checker_pass',
+      'fun_club_auth_token',
+      STORAGE_KEYS.USER_LOGGED_IN,
+      STORAGE_KEYS.USER_ID,
+      STORAGE_KEYS.STUDENT_ID,
+      STORAGE_KEYS.USER_NAME,
+      STORAGE_KEYS.USER_PHONE,
+      STORAGE_KEYS.USER_COUNTRY_CODE,
+      STORAGE_KEYS.USER_EMAIL,
+      STORAGE_KEYS.COINS,
+      STORAGE_KEYS.GAMES_PLAYED,
+      STORAGE_KEYS.LAST_CLAIMED,
+      STORAGE_KEYS.QUESTS,
+      STORAGE_KEYS.BONUS_ATTEMPTS,
+      STORAGE_KEYS.BONUS_COOLDOWN_UNTIL,
+    ];
+    try {
+      authStorageKeys.forEach((key) => {
+        localStorage.removeItem(key);
+        sessionStorage.removeItem(key);
+      });
+    } catch {}
+
+    adminSignOut().catch(() => {});
+
     setIsStudentAuthenticated(false);
     setIsAdminAuthenticated(false);
-    setAuthModalScreen('hub');
-    setIsAuthModalOpen(true);
-  };
-
-  const handleStudentLogout = () => {
-    setIsStudentAuthenticated(false);
+    setAdminEmail('');
+    setSathiCaptainSession(null);
+    setIsControlLoggedIn(false);
+    setIsBairerControlOpen(false);
+    setIsBhitorerControlOpen(false);
+    setIsControlStoreReturn(false);
     setControlUser(null);
-    localStorage.removeItem("userRole");
-    localStorage.removeItem("user");
-    localStorage.removeItem("userId");
-    localStorage.removeItem("subadmin_user");
-    localStorage.removeItem(STORAGE_KEYS.USER_LOGGED_IN);
-    localStorage.removeItem(STORAGE_KEYS.USER_ID);
-    localStorage.removeItem(STORAGE_KEYS.STUDENT_ID);
-    localStorage.removeItem(STORAGE_KEYS.USER_NAME);
-    localStorage.removeItem(STORAGE_KEYS.USER_PHONE);
-    localStorage.removeItem(STORAGE_KEYS.USER_COUNTRY_CODE);
-    localStorage.removeItem(STORAGE_KEYS.COINS);
+    setIsPublicStoreOpen(false);
+    setIsControlAuthOpen(false);
+    setUserTransactions([]);
+    setUserUid('');
+    setUserStudentId('');
+    setUserName('');
+    setUserPhone('');
+    setCoins(0);
     setIsHamburgerOpen(false);
     setIsProfileOpen(false);
     setIsBonusModalOpen(false);
     setCourseFilter('all');
     navigateToScreen('home', { resetHomeScroll: true });
     setCurrentTab('home');
+
+    // Redirect to Login page
+    setAuthModalScreen('student');
+    setAuthStudentMode('login');
+    setLogoutEpoch((prev) => prev + 1);
+    setIsAuthModalOpen(true);
+
+    if (options.broadcast && typeof BroadcastChannel !== 'undefined') {
+      try {
+        if (authChannelRef.current) {
+          authChannelRef.current.postMessage({ type: 'LOGOUT' });
+        } else {
+          const ch = new BroadcastChannel('auth');
+          ch.postMessage({ type: 'LOGOUT' });
+          ch.close();
+        }
+      } catch {}
+    }
+  };
+
+  logoutUserRef.current = logoutUser;
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel('auth');
+    authChannelRef.current = ch;
+
+    ch.onmessage = (e) => {
+      if (e?.data?.type === 'LOGOUT') {
+        logoutUserRef.current({ broadcast: false });
+      }
+    };
+
+    return () => {
+      ch.onmessage = null;
+      ch.close();
+      if (authChannelRef.current === ch) {
+        authChannelRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleSathiCaptainLogout = () => {
+    logoutUser({ broadcast: true });
+  };
+
+  const handleStudentLogout = () => {
+    logoutUser({ broadcast: true });
   };
 
   useEffect(() => {
@@ -1348,15 +1449,7 @@ export default function App() {
   );
 
   const handleAdminLogout = async () => {
-    await adminSignOut();
-    setIsAdminAuthenticated(false);
-    setAdminEmail('');
-    setControlUser(null);
-    localStorage.removeItem("userRole");
-    localStorage.removeItem("user");
-    localStorage.removeItem("userId");
-    localStorage.removeItem("subadmin_user");
-    localStorage.removeItem(STORAGE_KEYS.USER_LOGGED_IN);
+    logoutUser({ broadcast: true });
   };
 
   // Handle Play Game Outcome
@@ -1493,7 +1586,7 @@ export default function App() {
     await updateStudentBonusProgress(userUid, nextAttempt, newCooldownUntil, pointsWon);
   };
 
-  // Filter courses based on active filter button: All Courses, Islamic, Freelancing, Language, Earning Work
+  // Filter courses based on active filter button: All Courses, Islamic, Freelancing, Language, Earning Work, Fashion
   // Only show active courses (isActive !== false) to students
   const activeCourses = coursesList.filter((c) => c.isActive !== false);
   const filteredCourses = activeCourses.filter((course) => {
@@ -1514,11 +1607,11 @@ export default function App() {
       return (
         course.category === 'earning' ||
         ['EARNING', 'EDITING'].includes(course.tag.toUpperCase()) ||
-        ['lead_generation_work', 'reference_earning', 'photo_editing'].includes(course.id)
+        ['lead_generation_work', 'reference_earning', 'photo_editing', 'global_fashion_house'].includes(course.id)
       );
     }
     if (courseFilter === 'fashion') {
-      return false;
+      return course.id === 'global_fashion_house' || course.tag.toUpperCase() === 'FASHION';
     }
     return true;
   });
@@ -1529,7 +1622,7 @@ export default function App() {
 
   const currentUserObj: ArcadeUser = {
     uid: userUid,
-    studentId: currentUserRecord?.studentId || userStudentId || 'STU-00001',
+    studentId: currentUserRecord?.studentId || userStudentId || '',
     name: userName,
     phone: normalizeSingleFullPhone(userPhone, userCountryCode),
     countryCode: '',
@@ -1600,15 +1693,7 @@ export default function App() {
         <ManagerDashboard
           manager={controlUser}
           users={firestoreUsers}
-          onLogout={() => {
-            setIsControlLoggedIn(false);
-            setIsBairerControlOpen(false);
-            setIsBhitorerControlOpen(false);
-            setIsControlStoreReturn(false);
-            setControlUser(null);
-            localStorage.removeItem('subadmin_user');
-            localStorage.removeItem('userRole');
-          }}
+          onLogout={() => logoutUser({ broadcast: true })}
         />
       );
     }
@@ -1617,15 +1702,7 @@ export default function App() {
       return (
         <TeacherDashboard
           teacher={controlUser}
-          onLogout={() => {
-            setIsControlLoggedIn(false);
-            setIsBairerControlOpen(false);
-            setIsBhitorerControlOpen(false);
-            setIsControlStoreReturn(false);
-            setControlUser(null);
-            localStorage.removeItem('subadmin_user');
-            localStorage.removeItem('userRole');
-          }}
+          onLogout={() => logoutUser({ broadcast: true })}
         />
       );
     }
@@ -1643,15 +1720,7 @@ export default function App() {
           setIsBhitorerControlOpen(true);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-        onLogout={() => {
-          setIsControlLoggedIn(false);
-          setIsBairerControlOpen(false);
-          setIsBhitorerControlOpen(false);
-          setIsControlStoreReturn(false);
-          setControlUser(null);
-          localStorage.removeItem('subadmin_user');
-          localStorage.removeItem('userRole');
-        }}
+        onLogout={() => logoutUser({ broadcast: true })}
       />
     );
   }
@@ -1664,15 +1733,7 @@ export default function App() {
           setIsControlLoggedIn(true);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-        onLogout={() => {
-          setIsBairerControlOpen(false);
-          setIsBhitorerControlOpen(false);
-          setIsControlLoggedIn(false);
-          setIsControlStoreReturn(false);
-          setControlUser(null);
-          localStorage.removeItem('subadmin_user');
-          localStorage.removeItem('userRole');
-        }}
+        onLogout={() => logoutUser({ broadcast: true })}
       />
     );
   }
@@ -1685,15 +1746,7 @@ export default function App() {
           setIsControlLoggedIn(true);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-        onLogout={() => {
-          setIsBhitorerControlOpen(false);
-          setIsBairerControlOpen(false);
-          setIsControlLoggedIn(false);
-          setIsControlStoreReturn(false);
-          setControlUser(null);
-          localStorage.removeItem('subadmin_user');
-          localStorage.removeItem('userRole');
-        }}
+        onLogout={() => logoutUser({ broadcast: true })}
       />
     );
   }
@@ -1764,6 +1817,7 @@ export default function App() {
 
         {isAuthModalOpen && (
           <AuthModal
+            key={`auth_${logoutEpoch}`}
             isOpen={true}
             onClose={() => setIsAuthModalOpen(false)}
             initialScreen={authModalScreen}
@@ -2083,10 +2137,17 @@ export default function App() {
   // ROUTE 2.24: COIN PASSBOOK LEDGER FULL PAGE
   // ==========================================================
   if (currentScreen === 'passbook') {
+    const activeCoins =
+      typeof currentUserRecord?.coins === 'number'
+        ? currentUserRecord.coins
+        : typeof (currentUserRecord as any)?.balance === 'number'
+          ? (currentUserRecord as any).balance
+          : coins;
     return (
       <CoinPassbookLedger
-        userId={userUid}
-        studentId={currentUserObj.studentId || (currentUserObj as any).stuId}
+        userId={currentUserRecord?.uid || currentUserRecord?.id || userUid}
+        studentId={currentUserRecord?.studentId || (currentUserRecord as any)?.stuId || userStudentId}
+        currentBalance={activeCoins}
         initialTransactions={userTransactions}
         onClose={() => navigateToScreen('home')}
       />
@@ -2283,37 +2344,39 @@ export default function App() {
                 </div>
 
                 {/* Training Class Card (Premium Gradient) */}
-                <div 
-                  onClick={() => {
-                    if (!isActive) {
-                      showApprovalToast();
-                      return;
-                    }
-                    playSound('click');
-                    navigateToScreen('training');
-                  }}
-                  className="training-class-card flex-1 p-3.5 sm:p-4 rounded-3xl transition cursor-pointer flex flex-col justify-between group relative"
-                >
-                  <div className="flex items-start justify-between gap-1 mb-2">
-                    <div className="flex items-center gap-2">
-                      <div className="icon w-9 h-9 sm:w-10 sm:h-10 rounded-2xl flex items-center justify-center font-bold text-base sm:text-lg group-hover:scale-105 transition shrink-0">
-                        🎓
+                {trainingConfig.isActive !== false && (
+                  <div 
+                    onClick={() => {
+                      if (!isActive) {
+                        showApprovalToast();
+                        return;
+                      }
+                      playSound('click');
+                      navigateToScreen('training');
+                    }}
+                    className="training-class-card flex-1 p-3.5 sm:p-4 rounded-3xl transition cursor-pointer flex flex-col justify-between group relative"
+                  >
+                    <div className="flex items-start justify-between gap-1 mb-2">
+                      <div className="flex items-center gap-2">
+                        <div className="icon w-9 h-9 sm:w-10 sm:h-10 rounded-2xl flex items-center justify-center font-bold text-base sm:text-lg group-hover:scale-105 transition shrink-0">
+                          🎓
+                        </div>
+                        <div>
+                          <h3 className="font-black text-xs sm:text-sm">
+                            Training Class
+                          </h3>
+                        </div>
                       </div>
-                      <div>
-                        <h3 className="font-black text-xs sm:text-sm">
-                          Training Class
-                        </h3>
+                      {/* Right Arrow (➡️) */}
+                      <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-white/20 border border-white/40 flex items-center justify-center text-white group-hover:bg-white/30 group-hover:translate-x-0.5 transition shrink-0">
+                        <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[3]" />
                       </div>
                     </div>
-                    {/* Right Arrow (➡️) */}
-                    <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-white/20 border border-white/40 flex items-center justify-center text-white group-hover:bg-white/30 group-hover:translate-x-0.5 transition shrink-0">
-                      <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[3]" />
-                    </div>
+                    <p className="text-[11px] sm:text-xs font-bold">
+                      3 Day Training
+                    </p>
                   </div>
-                  <p className="text-[11px] sm:text-xs font-bold">
-                    3 Day Training
-                  </p>
-                </div>
+                )}
               </div>
 
               {/* SECTION 3: Management Team + Helpline Navigation Cards */}
@@ -2469,99 +2532,59 @@ export default function App() {
               </div>
 
               <div className="event-grid grid grid-cols-2 gap-3.5 sm:gap-4.5">
-                {/* 1. FIRST POSITION: GLOBAL FASHION HOUSE EVENT CARD */}
-                {(courseFilter === 'all' || courseFilter === 'earning' || courseFilter === 'fashion') && (
-                  <div
-                    onClick={() => {
-                      playSound('click');
-                      if (!isActive) {
-                        showApprovalToast();
-                        return;
-                      }
-                      navigateToScreen('gfh_store');
-                    }}
-                    className="event-card group relative rounded-3xl p-4 sm:p-5 bg-gradient-to-br from-purple-950/95 via-pink-950/80 to-slate-900 border-2 border-pink-500/60 shadow-xl shadow-pink-500/20 hover:shadow-2xl hover:shadow-pink-500/40 hover:border-pink-400 transition-all duration-300 hover:-translate-y-1.5 cursor-pointer flex flex-col justify-between overflow-hidden select-none"
-                  >
-                    {/* Background Accent glow */}
-                    <div className="absolute -top-12 -right-12 w-32 h-32 bg-pink-500/20 rounded-full blur-2xl group-hover:bg-pink-400/35 transition-all duration-500 pointer-events-none" />
-
-                    {/* Top Card Bar: Emoji Box + Badge */}
-                    <div className="flex items-start justify-between gap-2 mb-3.5 relative z-10">
-                      <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-tr from-pink-600 via-purple-600 to-indigo-600 border border-pink-400/60 flex items-center justify-center text-2xl sm:text-3xl shadow-lg shadow-pink-500/30 group-hover:scale-110 transition-transform overflow-hidden">
-                        👗
-                      </div>
-                      <span className="px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-white bg-gradient-to-r from-pink-500 to-rose-600 shadow-md shadow-pink-500/30 flex items-center gap-1 animate-pulse">
-                        <Sparkles className="w-3 h-3 text-yellow-300" />
-                        <span>FASHION</span>
-                      </span>
-                    </div>
-
-                    {/* Card Info: Name + Subtitle */}
-                    <div className="relative z-10 mb-3.5">
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <h3 className="font-extrabold text-sm sm:text-base text-white group-hover:text-pink-300 transition-colors font-display leading-tight">
-                          Global Fashion House
-                        </h3>
-                        <Sparkles className="w-3.5 h-3.5 text-pink-400 flex-shrink-0" />
-                      </div>
-                      <p className="text-xs text-pink-100/80 leading-normal font-medium">
-                        Buy trendy clothes with student discount
-                      </p>
-                    </div>
-
-                    {/* Card Action Footer: "Event" label + "ENTRY" button */}
-                    <div className="flex items-center justify-between pt-3 border-t border-pink-500/30 relative z-10">
-                      <span className="text-[11px] font-bold text-pink-300 font-mono">
-                        Event
-                      </span>
-                      <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-pink-500 to-purple-600 group-hover:from-pink-400 group-hover:to-purple-500 text-white text-xs font-black transition-all shadow-md group-hover:shadow-pink-500/40">
-                        <Sparkles className="w-3.5 h-3.5 text-yellow-300" />
-                        <span>ENTRY</span>
-                      </div>
-                    </div>
+                {!isCoursesLoaded && filteredCourses.length === 0 ? (
+                  <div className="col-span-2 py-10 text-center text-xs text-slate-400 font-semibold">
+                    Loading events...
                   </div>
+                ) : filteredCourses.length === 0 ? (
+                  <div className="col-span-2 py-10 text-center text-xs text-slate-400 font-semibold">
+                    No active events right now.
+                  </div>
+                ) : (
+                  filteredCourses.map((course) => (
+                    <CourseCard
+                      key={course.id}
+                      course={course}
+                      onSelect={(c) => {
+                        if (!isActive) {
+                          showApprovalToast();
+                          return;
+                        }
+                        if (c.id === 'global_fashion_house') {
+                          navigateToScreen('gfh_store');
+                        } else if (c.id === 'lead_generation_work') {
+                          navigateToScreen('work');
+                        } else if (c.id === 'watch_and_win') {
+                          navigateToScreen('watch_and_win');
+                        } else if (c.id === 'sahi_al_quran') {
+                          navigateToScreen('sahi_al_quran');
+                        } else if (c.id === 'namaz_and_dua') {
+                          navigateToScreen('namaz_and_dua');
+                        } else if (c.id === 'spoken_english') {
+                          navigateToScreen('spoken_english');
+                        } else if (c.id === 'photo_editing') {
+                          navigateToScreen('photo_editing');
+                        } else if (c.id === 'video_editing') {
+                          navigateToScreen('video_editing');
+                        } else if (c.id === 'graphics_design') {
+                          navigateToScreen('graphics_design');
+                        } else if (c.id === 'digital_marketing') {
+                          navigateToScreen('digital_marketing');
+                        } else if (c.id === 'all_courses_combo') {
+                          navigateToScreen('all_courses_combo');
+                        } else if (c.id === 'reference_earning') {
+                          navigateToScreen('reference_earning');
+                        } else if (c.id === 'wholesaler_partner') {
+                          navigateToScreen('wholesaler_partner');
+                        } else if (c.id === 'social_growth_earning') {
+                          navigateToScreen('social_growth_earning');
+                        } else {
+                          setSelectedCourse(c);
+                        }
+                      }}
+                    />
+                  ))
                 )}
-                {filteredCourses.map((course) => (
-                  <CourseCard
-                    key={course.id}
-                    course={course}
-                    onSelect={(c) => {
-                      if (!isActive) {
-                        showApprovalToast();
-                        return;
-                      }
-                      if (c.id === 'lead_generation_work') {
-                        navigateToScreen('work');
-                      } else if (c.id === 'watch_and_win') {
-                        navigateToScreen('watch_and_win');
-                      } else if (c.id === 'sahi_al_quran') {
-                        navigateToScreen('sahi_al_quran');
-                      } else if (c.id === 'namaz_and_dua') {
-                        navigateToScreen('namaz_and_dua');
-                      } else if (c.id === 'spoken_english') {
-                        navigateToScreen('spoken_english');
-                      } else if (c.id === 'photo_editing') {
-                        navigateToScreen('photo_editing');
-                      } else if (c.id === 'video_editing') {
-                        navigateToScreen('video_editing');
-                      } else if (c.id === 'graphics_design') {
-                        navigateToScreen('graphics_design');
-                      } else if (c.id === 'digital_marketing') {
-                        navigateToScreen('digital_marketing');
-                      } else if (c.id === 'all_courses_combo') {
-                        navigateToScreen('all_courses_combo');
-                      } else if (c.id === 'reference_earning') {
-                        navigateToScreen('reference_earning');
-                      } else if (c.id === 'wholesaler_partner') {
-                        navigateToScreen('wholesaler_partner');
-                      } else if (c.id === 'social_growth_earning') {
-                        navigateToScreen('social_growth_earning');
-                      } else {
-                        setSelectedCourse(c);
-                      }
-                    }}
-                  />
-                ))}
               </div>
             </section>
 

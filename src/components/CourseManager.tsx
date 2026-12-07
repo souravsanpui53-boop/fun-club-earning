@@ -25,6 +25,13 @@ import { playSound } from '../lib/sound';
 import { ArabicCourseAdminModal } from './ArabicCourseAdminModal';
 import { WatchAndWinControlPage } from './WatchAndWinControlPage';
 import { BACK_PRIORITY, usePhoneBackLayer } from '../lib/phoneBack';
+import {
+  DEFAULT_TRAINING_CONFIG,
+  getCachedTrainingConfig,
+  subscribeToTrainingConfig,
+  updateTrainingConfigFirestore,
+} from '../lib/firebase';
+import { compressImageToDataUrl } from '../lib/arabicCourse';
 
 interface CourseManagerProps {
   courses: CourseDefinition[];
@@ -98,50 +105,72 @@ export const CourseManager: React.FC<CourseManagerProps> = ({
     BACK_PRIORITY.MODAL + 1
   );
 
-  // Admin Training Setup State
-  const [trainingT1, setTrainingT1] = useState('10:00 AM - 11:00 AM');
-  const [trainingT2, setTrainingT2] = useState('11:00 AM - 12:00 PM');
-  const [trainingT3, setTrainingT3] = useState('4:00 PM - 5:00 PM');
-  const [trainingMeetLink, setTrainingMeetLink] = useState('https://meet.google.com/abc-defg-hij');
-  const [logoPreviewSrc, setLogoPreviewSrc] = useState('FUNCLUB_logo.png');
+  // Admin Training Setup State (Firestore-backed single source of truth)
+  const initialTraining = getCachedTrainingConfig();
+  const [trainingT1, setTrainingT1] = useState(initialTraining.t1);
+  const [trainingT2, setTrainingT2] = useState(initialTraining.t2);
+  const [trainingT3, setTrainingT3] = useState(initialTraining.t3);
+  const [trainingMeetLink, setTrainingMeetLink] = useState(initialTraining.meetLink);
+  const [logoPreviewSrc, setLogoPreviewSrc] = useState(initialTraining.logoUrl || 'FUNCLUB_logo.png');
+  const [trainingIsActive, setTrainingIsActive] = useState<boolean>(initialTraining.isActive !== false);
+  const [isSavingTraining, setIsSavingTraining] = useState<boolean>(false);
+  const [trainingNotice, setTrainingNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    try {
-      const savedMeet = localStorage.getItem('TRAINING_MEET_LINK');
-      if (savedMeet) setTrainingMeetLink(savedMeet);
-
-      const savedTime = localStorage.getItem('TRAINING_TIME');
-      if (savedTime) {
-        const parsed = JSON.parse(savedTime);
-        if (parsed.t1) setTrainingT1(parsed.t1);
-        if (parsed.t2) setTrainingT2(parsed.t2);
-        if (parsed.t3) setTrainingT3(parsed.t3);
-      }
-
-      const savedLogo = localStorage.getItem('FUNCLUB_ADMIN_LOGO');
-      if (savedLogo) setLogoPreviewSrc(savedLogo);
-    } catch (e) {}
-  }, []);
-
-  const handleSaveAdminTraining = () => {
-    playSound('win');
-    const time = { t1: trainingT1, t2: trainingT2, t3: trainingT3 };
-    localStorage.setItem('TRAINING_TIME', JSON.stringify(time));
-    localStorage.setItem('TRAINING_MEET_LINK', trainingMeetLink);
-    alert("Saved! Student এর ID তে অটো চেঞ্জ হয়ে গেছে!");
+  const showTrainingNotice = (msg: string) => {
+    setTrainingNotice(msg);
+    setTimeout(() => setTrainingNotice(null), 3000);
   };
 
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  useEffect(() => {
+    const unsub = subscribeToTrainingConfig((cfg) => {
+      setTrainingT1(cfg.t1 || DEFAULT_TRAINING_CONFIG.t1);
+      setTrainingT2(cfg.t2 || DEFAULT_TRAINING_CONFIG.t2);
+      setTrainingT3(cfg.t3 || DEFAULT_TRAINING_CONFIG.t3);
+      setTrainingMeetLink(cfg.meetLink ?? DEFAULT_TRAINING_CONFIG.meetLink);
+      setLogoPreviewSrc(cfg.logoUrl || 'FUNCLUB_logo.png');
+      setTrainingIsActive(cfg.isActive !== false);
+    });
+    return () => unsub();
+  }, []);
+
+  const handleToggleTrainingActive = async () => {
+    const nextActive = !trainingIsActive;
+    playSound('click');
+    setTrainingIsActive(nextActive);
+    try {
+      await updateTrainingConfigFirestore({ isActive: nextActive });
+      showTrainingNotice(
+        nextActive
+          ? '✅ Training Class is now ACTIVE for all Students.'
+          : '✅ Training Class turned OFF permanently for all Students.'
+      );
+    } catch (err: any) {
+      setTrainingIsActive(!nextActive);
+      showTrainingNotice(err?.message || 'Failed to update Training Class status.');
+    }
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setLogoPreviewSrc(reader.result);
-        localStorage.setItem('FUNCLUB_ADMIN_LOGO', reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageToDataUrl(file, 600);
+      setLogoPreviewSrc(compressed);
+      await updateTrainingConfigFirestore({ logoUrl: compressed });
+      showTrainingNotice('✅ Training Logo updated in Firestore!');
+    } catch {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        if (typeof reader.result === 'string') {
+          setLogoPreviewSrc(reader.result);
+          try {
+            await updateTrainingConfigFirestore({ logoUrl: reader.result });
+            showTrainingNotice('✅ Training Logo updated in Firestore!');
+          } catch {}
+        }
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const [showEditModal, setShowEditModal] = useState(false);
@@ -164,24 +193,37 @@ export const CourseManager: React.FC<CourseManagerProps> = ({
     };
   }, [showEditModal]);
 
-  const onEditTraining = (item: any) => {
+  const onEditTraining = (_item: any) => {
     playSound('click');
     setShowEditModal(true);
   };
 
-  const saveAdmin = () => {
-    playSound('win');
-    const time = { t1: trainingT1, t2: trainingT2, t3: trainingT3 };
-    localStorage.setItem('TRAINING_TIME', JSON.stringify(time));
-    localStorage.setItem('TRAINING_MEET_LINK', trainingMeetLink);
-    setShowEditModal(false);
-    alert("Saved!");
+  const saveAdmin = async () => {
+    if (isSavingTraining) return;
+    setIsSavingTraining(true);
+    try {
+      await updateTrainingConfigFirestore({
+        t1: trainingT1.trim() || DEFAULT_TRAINING_CONFIG.t1,
+        t2: trainingT2.trim() || DEFAULT_TRAINING_CONFIG.t2,
+        t3: trainingT3.trim() || DEFAULT_TRAINING_CONFIG.t3,
+        meetLink: trainingMeetLink.trim(),
+        logoUrl: logoPreviewSrc || 'FUNCLUB_logo.png',
+        isActive: trainingIsActive,
+      });
+      playSound('win');
+      setShowEditModal(false);
+      showTrainingNotice('✅ Training Schedule & Settings saved permanently to Firestore!');
+    } catch (err: any) {
+      showTrainingNotice(err?.message || 'Failed to save Training Schedule to Firestore.');
+    } finally {
+      setIsSavingTraining(false);
+    }
   };
 
   const deleteEvent = (id: number) => {
     playSound('click');
     if (id === 14) {
-      alert("Training Period is a core system event and cannot be deleted.");
+      showTrainingNotice('Training Period cannot be deleted — use the Active / Hidden toggle to turn it OFF.');
       return;
     }
   };
@@ -549,6 +591,22 @@ export const CourseManager: React.FC<CourseManagerProps> = ({
               </div>
 
               <div className="space-y-2 pt-2 border-t border-slate-800">
+                <label className="block font-bold text-amber-400 tracking-wider font-mono">TRAINING VISIBILITY (ON / OFF)</label>
+                <div className="flex items-center gap-3 p-2.5 bg-slate-950 rounded-xl border border-slate-700">
+                  <input
+                    type="checkbox"
+                    id="trainingIsActiveToggle"
+                    checked={trainingIsActive}
+                    onChange={(e) => setTrainingIsActive(e.target.checked)}
+                    className="w-4 h-4 accent-amber-400 rounded cursor-pointer"
+                  />
+                  <label htmlFor="trainingIsActiveToggle" className="text-xs font-bold text-slate-200 cursor-pointer">
+                    {trainingIsActive ? 'Active (Visible to Students)' : 'Hidden (Turned OFF for Students)'}
+                  </label>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-slate-800">
                 <label className="block font-bold text-amber-400 tracking-wider font-mono">TRAINING PROGRESS PREVIEW</label>
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-300 text-center font-medium">
                   Day 1 - Completed | Day 2 - In Progress | Day 3 - Open
@@ -565,12 +623,19 @@ export const CourseManager: React.FC<CourseManagerProps> = ({
               </button>
               <button
                 onClick={saveAdmin}
-                className="px-6 py-2.5 rounded-xl bg-[#facc15] hover:bg-yellow-400 text-slate-950 font-black text-xs transition shadow-lg shadow-amber-500/20 cursor-pointer active:scale-95"
+                disabled={isSavingTraining}
+                className="px-6 py-2.5 rounded-xl bg-[#facc15] hover:bg-yellow-400 text-slate-950 font-black text-xs transition shadow-lg shadow-amber-500/20 cursor-pointer active:scale-95 disabled:opacity-50"
               >
-                SAVE COURSE
+                {isSavingTraining ? 'SAVING...' : 'SAVE COURSE'}
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {trainingNotice && (
+        <div className="px-4 py-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold shadow-lg">
+          {trainingNotice}
         </div>
       )}
 
@@ -582,7 +647,7 @@ export const CourseManager: React.FC<CourseManagerProps> = ({
             <span>All Events List ({filteredCourses.length + 1})</span>
           </h3>
           <span className="text-[11px] text-slate-400 font-mono">
-            Active in Student App: {filteredCourses.length + 1} / {filteredCourses.length + 1}
+            Active in Student App: {filteredCourses.filter((c) => c.isActive !== false).length + (trainingIsActive ? 1 : 0)} / {filteredCourses.length + 1}
           </span>
         </div>
 
@@ -616,7 +681,7 @@ export const CourseManager: React.FC<CourseManagerProps> = ({
                 <tr className="hover:bg-slate-800/40 transition group bg-amber-500/10 border-b border-amber-500/30">
                   <td className="py-3.5 px-4">
                     <div className="w-12 h-12 rounded-xl bg-amber-400/20 border border-amber-400/40 flex items-center justify-center text-2xl shadow-sm overflow-hidden flex-shrink-0">
-                      <img src="FUNCLUB_logo.png" alt="Training Logo" className="w-full h-full object-cover" />
+                      <img src={logoPreviewSrc || 'FUNCLUB_logo.png'} alt="Training Logo" className="w-full h-full object-cover" />
                     </div>
                   </td>
                   <td className="py-3.5 px-4">
@@ -627,7 +692,7 @@ export const CourseManager: React.FC<CourseManagerProps> = ({
                       </span>
                     </div>
                     <p className="text-xs text-slate-400 line-clamp-1 mt-0.5">
-                      Learn how website works, how to work, how to earn.
+                      {trainingT1} &bull; {trainingT2} &bull; {trainingT3}
                     </p>
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap">
@@ -641,10 +706,27 @@ export const CourseManager: React.FC<CourseManagerProps> = ({
                     </span>
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                      <span>Active</span>
-                    </span>
+                    <button
+                      type="button"
+                      onClick={handleToggleTrainingActive}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                        trainingIsActive
+                          ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25'
+                          : 'bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-700'
+                      }`}
+                    >
+                      {trainingIsActive ? (
+                        <>
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                          <span>Active</span>
+                        </>
+                      ) : (
+                        <>
+                          <EyeOff className="w-3 h-3" />
+                          <span>Hidden</span>
+                        </>
+                      )}
+                    </button>
                   </td>
                   <td className="py-3.5 px-4 text-right whitespace-nowrap">
                     <div className="flex items-center justify-end gap-2">
@@ -1155,21 +1237,23 @@ export const CourseManager: React.FC<CourseManagerProps> = ({
         }}
       />
 
-      {isWatchWinControlOpen && (
-        <WatchAndWinControlPage
-          course={
-            courses.find(
-              (c) =>
-                c.id === 'watch_and_win' ||
-                (c.name || '').trim().toLowerCase() === 'watch & win'
-            ) || courses[0]
-          }
-          onSaveCourse={onSaveCourse}
-          onBack={() => setIsWatchWinControlOpen(false)}
-          isAdmin={isAdmin}
-          adminName={adminName}
-        />
-      )}
+      {isWatchWinControlOpen && (() => {
+        const watchWinCourse = courses.find(
+          (c) =>
+            c.id === 'watch_and_win' ||
+            (c.name || '').trim().toLowerCase() === 'watch & win'
+        );
+        if (!watchWinCourse) return null;
+        return (
+          <WatchAndWinControlPage
+            course={watchWinCourse}
+            onSaveCourse={onSaveCourse}
+            onBack={() => setIsWatchWinControlOpen(false)}
+            isAdmin={isAdmin}
+            adminName={adminName}
+          />
+        );
+      })()}
     </div>
   );
 };

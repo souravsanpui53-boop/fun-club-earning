@@ -27,11 +27,13 @@ export const ReferralDashboardPage: React.FC<ReferralDashboardPageProps> = ({
   const [teamMembers, setTeamMembers] = useState<ArcadeUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const rawStudentId = currentUser.studentId || (currentUser as any).stuId || 'STU-00001';
+  const rawStudentId = currentUser.studentId || (currentUser as any).stuId || '';
   const cleanRawId = String(rawStudentId).trim().toUpperCase();
   const formattedStudentId = cleanRawId.startsWith('STU-')
     ? cleanRawId
-    : `STU-${cleanRawId.padStart(5, '0')}`;
+    : /^\d+$/.test(cleanRawId)
+      ? `STU-${cleanRawId.padStart(5, '0')}`
+      : cleanRawId || String(currentUser.uid || '').trim();
   const myId = formattedStudentId;
 
   // Real-time subscription to ALL real referred users in Firestore (user.referredBy == loggedInUser.studentId)
@@ -102,10 +104,8 @@ export const ReferralDashboardPage: React.FC<ReferralDashboardPageProps> = ({
     return true;
   });
 
-  const referralLink = `${CANONICAL_APP_URL}?ref=${formattedStudentId}`;
-  const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(
-    `Join me on FUN CLUB Arcade & Courses! Play games and earn rewards: ${referralLink}`
-  )}`;
+  const referralLink = `${CANONICAL_APP_URL}/?ref=${formattedStudentId}`;
+  const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(referralLink)}`;
 
   const handleCopyLink = () => {
     playSound('coin');

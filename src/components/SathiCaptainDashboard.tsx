@@ -827,7 +827,7 @@ export const SathiCaptainDashboard: React.FC<SathiCaptainDashboardProps> = ({
   // Copy Student Referral Link
   const handleCopyReferralLink = (student: ArcadeUser) => {
     const stuRefCode = student.studentId || student.uid;
-    const link = `${CANONICAL_APP_URL}?ref=${stuRefCode}`;
+    const link = `${CANONICAL_APP_URL}/?ref=${stuRefCode}`;
     navigator.clipboard?.writeText(link);
     playSound('coin');
     setCopiedId(stuRefCode);
@@ -1701,7 +1701,7 @@ export const SathiCaptainDashboard: React.FC<SathiCaptainDashboardProps> = ({
                   <tbody className="divide-y divide-slate-800/60 text-xs font-medium">
                     {filteredStudents.map((st) => {
                       const stId = st.studentId || st.uid || 'STU-00001';
-                      const refLink = `${CANONICAL_APP_URL}?ref=${stId}`;
+                      const refLink = `${CANONICAL_APP_URL}/?ref=${stId}`;
                       const isAct = isStudentActive(st);
                       const isCopied = copiedId === stId;
 

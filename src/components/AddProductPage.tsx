@@ -2,22 +2,19 @@ import React, { useState, useRef } from 'react';
 import { ArrowLeft, Camera, X } from 'lucide-react';
 import { playSound } from '../lib/sound';
 import tshirtImg from '../assets/images/offer_premium_tshirt_1794601396695.jpg';
-import { isActiveControlIdGFC001 } from '../lib/firebase';
+import { isActiveGlobalFashionControlId } from '../lib/firebase';
 import {
   BairerProduct,
   DeliveryAreasConfig,
   OUTER_STORAGE_KEYS,
-  OUTER_STORE_EVENTS,
   PANT_SIZE_OPTIONS,
   ProductSizeType,
   SHIRT_SIZE_OPTIONS,
   deleteBairerProductSafe,
-  getBairerProducts,
   getDeliveryAreasConfig,
   parseNumericStock,
-  saveBairerProducts,
   saveDeliveryAreasConfig,
-  saveSingleBairerProductToFirestore,
+  upsertBairerProduct,
 } from '../lib/outerStoreSync';
 
 function resolveInitialSizeType(product?: BairerProduct | null): ProductSizeType {
@@ -91,10 +88,6 @@ function readAndCompressImage(file: File): Promise<string> {
     };
     reader.readAsDataURL(file);
   });
-}
-
-function loadExistingProducts(): BairerProduct[] {
-  return getBairerProducts();
 }
 
 export const AddProductPage: React.FC<AddProductPageProps> = ({
@@ -171,7 +164,8 @@ export const AddProductPage: React.FC<AddProductPageProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
-  const canControlDelete = isActiveControlIdGFC001();
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const canControlDelete = isActiveGlobalFashionControlId();
 
   const syncGlobalAreasLive = (next: Partial<DeliveryAreasConfig>) => {
     const a1N = (next.area1Name ?? area1Name).trim();
@@ -252,7 +246,8 @@ export const AddProductPage: React.FC<AddProductPageProps> = ({
     setError(null);
   };
 
-  const persistProduct = (overrideVisible?: boolean) => {
+  const persistProduct = async (overrideVisible?: boolean) => {
+    if (isSaving) return;
     const cleanName = name.trim();
     const numericPrice = Number(price);
 
@@ -342,33 +337,32 @@ export const AddProductPage: React.FC<AddProductPageProps> = ({
       updatedAt: nowIso,
     };
 
-    const existing = loadExistingProducts();
-    const idx = existing.findIndex((p) => p.id === savedRecord.id);
-    const updated =
-      idx > -1
-        ? existing.map((p) => (p.id === savedRecord.id ? savedRecord : p))
-        : [savedRecord, ...existing];
-
+    setIsSaving(true);
+    setError(null);
     try {
-      saveBairerProducts(updated);
-      void saveSingleBairerProductToFirestore(savedRecord);
+      const updated = await upsertBairerProduct(savedRecord);
+      playSound('win');
+      onSaved(updated);
     } catch (err) {
       playSound('lose');
-      setError('Storage full! Try fewer or smaller photos.');
-      return;
+      setError(
+        err instanceof Error && err.message
+          ? `Failed to save product: ${err.message}`
+          : 'Failed to save product to database. Please check connection and try again.'
+      );
+    } finally {
+      setIsSaving(false);
     }
-
-    playSound('win');
-    onSaved(updated);
   };
 
   const handleHideProduct = () => {
+    if (isSaving) return;
     if (initialProduct) {
       const nextVis = !isVisible;
       setIsVisible(nextVis);
-      persistProduct(nextVis);
+      void persistProduct(nextVis);
     } else {
-      persistProduct(false);
+      void persistProduct(false);
     }
   };
 
@@ -378,7 +372,7 @@ export const AddProductPage: React.FC<AddProductPageProps> = ({
       onBack();
       return;
     }
-    if (!isActiveControlIdGFC001()) {
+    if (!isActiveGlobalFashionControlId()) {
       playSound('lose');
       return;
     }
@@ -387,7 +381,7 @@ export const AddProductPage: React.FC<AddProductPageProps> = ({
   };
 
   const handleConfirmDeleteProduct = async () => {
-    if (!initialProduct || !isActiveControlIdGFC001() || isDeleting) return;
+    if (!initialProduct || !isActiveGlobalFashionControlId() || isDeleting) return;
     setIsDeleting(true);
     playSound('click');
     try {
@@ -396,7 +390,7 @@ export const AddProductPage: React.FC<AddProductPageProps> = ({
         setShowDeleteConfirm(false);
         onSaved(res.products);
       } else {
-        setError(res.error || 'Only Control ID (GFC001) can delete products.');
+        setError(res.error || 'Only Global Fashion Control ID can delete products.');
         setShowDeleteConfirm(false);
       }
     } finally {
@@ -873,17 +867,19 @@ export const AddProductPage: React.FC<AddProductPageProps> = ({
         <div className="space-y-3 pb-4">
           <button
             type="button"
-            onClick={() => persistProduct()}
-            className="w-full py-3.5 rounded-xl bg-[#8c5a3c] hover:bg-[#764a30] text-white font-extrabold text-sm tracking-wider uppercase shadow-sm transition cursor-pointer active:scale-[0.99]"
+            disabled={isSaving}
+            onClick={() => void persistProduct()}
+            className="w-full py-3.5 rounded-xl bg-[#8c5a3c] hover:bg-[#764a30] disabled:opacity-60 text-white font-extrabold text-sm tracking-wider uppercase shadow-sm transition cursor-pointer active:scale-[0.99]"
           >
-            SAVE CHANGES
+            {isSaving ? 'SAVING TO DATABASE...' : 'SAVE CHANGES'}
           </button>
 
           <div className={`grid gap-3 ${canControlDelete && initialProduct ? 'grid-cols-2' : 'grid-cols-1'}`}>
             <button
               type="button"
+              disabled={isSaving}
               onClick={handleHideProduct}
-              className="w-full py-3 rounded-xl bg-white hover:bg-[#f9f3e8] border border-[#c9bba5] text-[#5c534a] font-extrabold text-xs sm:text-sm uppercase tracking-wide transition cursor-pointer active:scale-[0.98]"
+              className="w-full py-3 rounded-xl bg-white hover:bg-[#f9f3e8] disabled:opacity-60 border border-[#c9bba5] text-[#5c534a] font-extrabold text-xs sm:text-sm uppercase tracking-wide transition cursor-pointer active:scale-[0.98]"
             >
               {isVisible ? 'HIDE PRODUCT' : 'SHOW PRODUCT'}
             </button>
