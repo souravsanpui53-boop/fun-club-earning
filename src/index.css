@@ -13,7 +13,7 @@
 }
 
 html {
-  zoom: 0.75;
+  zoom: 0.90;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   min-height: 100%;
@@ -29,17 +29,17 @@ html, body {
   background: #0a0418 !important;
   color: #fff;
   font-family: Arial, sans-serif;
-  min-height: 133.33vh;
+  min-height: 111.11vh;
 }
 
-@supports not (zoom: 0.75) {
+@supports not (zoom: 0.90) {
   body {
-    transform: scale(0.75);
+    transform: scale(0.90);
     transform-origin: top center;
-    width: 133.33% !important;
+    width: 111.11% !important;
     position: relative;
-    left: -16.665%;
-    min-height: 133.33vh;
+    left: -5.555%;
+    min-height: 111.11vh;
   }
 }
 
@@ -51,7 +51,7 @@ html, body {
   padding-bottom: 90px !important;
   overflow: visible !important;
   background: #0a0418 !important;
-  min-height: 133.33vh !important;
+  min-height: 111.11vh !important;
 }
 
 body.modal-open {
