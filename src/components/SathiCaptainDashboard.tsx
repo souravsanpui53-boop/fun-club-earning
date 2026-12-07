@@ -46,8 +46,6 @@ import {
 import { ActivationRecord, CANONICAL_APP_URL } from '../types';
 import { playSound } from '../lib/sound';
 import { BACK_PRIORITY, usePhoneBackLayer } from '../lib/phoneBack';
-import { CreateStudentIdModal } from './CreateStudentIdModal';
-import { PendingStudentsActivationModal } from './PendingStudentsActivationModal';
 
 interface SathiCaptainDashboardProps {
   captain: SathiCaptain;
@@ -321,8 +319,6 @@ export const SathiCaptainDashboard: React.FC<SathiCaptainDashboardProps> = ({
   // Part 3: New Member Assign state (keeps Part 1, Part 2 Count, and Part 3 separate)
   const [doneAssignKeys, setDoneAssignKeys] = useState<Set<string>>(() => new Set());
   const [completingAssignKey, setCompletingAssignKey] = useState<string | null>(null);
-  const [showCreateStudentModal, setShowCreateStudentModal] = useState<boolean>(false);
-  const [showPendingActivationModal, setShowPendingActivationModal] = useState<boolean>(false);
 
   // Toast Feedback
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -1040,20 +1036,6 @@ export const SathiCaptainDashboard: React.FC<SathiCaptainDashboardProps> = ({
     BACK_PRIORITY.MODAL
   );
 
-  usePhoneBackLayer(
-    'captain-create-student',
-    showCreateStudentModal,
-    () => setShowCreateStudentModal(false),
-    BACK_PRIORITY.MODAL
-  );
-
-  usePhoneBackLayer(
-    'captain-pending-activation',
-    showPendingActivationModal,
-    () => setShowPendingActivationModal(false),
-    BACK_PRIORITY.MODAL
-  );
-
   return (
     <div
       ref={pageTopRef}
@@ -1127,32 +1109,6 @@ export const SathiCaptainDashboard: React.FC<SathiCaptainDashboardProps> = ({
           >
             <Coins className="w-3.5 h-3.5 text-amber-400" />
             <span>{totalCoinsEarned.toLocaleString()}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playSound('click');
-              setShowPendingActivationModal(true);
-            }}
-            className="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-black transition flex items-center gap-1.5 cursor-pointer active:scale-95"
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Activate Pending</span>
-            <span className="sm:hidden">Activate</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playSound('click');
-              setShowCreateStudentModal(true);
-            }}
-            className="px-3 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-black transition flex items-center gap-1.5 cursor-pointer active:scale-95"
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Create Student ID</span>
-            <span className="sm:hidden">+ ID</span>
           </button>
 
           <button
@@ -1348,56 +1304,6 @@ export const SathiCaptainDashboard: React.FC<SathiCaptainDashboardProps> = ({
                   </div>
                 </div>
                 <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-teal-300 shrink-0" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playSound('click');
-                  setIsMenuOpen(false);
-                  setShowPendingActivationModal(true);
-                }}
-                className="w-full flex items-center justify-between p-3 rounded-2xl border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-left transition cursor-pointer group"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 bg-amber-500/20 text-amber-300 border-amber-500/40">
-                    <ShieldCheck className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-xs sm:text-sm font-bold text-amber-200 block">
-                      Activate Pending Students
-                    </span>
-                    <span className="text-[11px] text-amber-300/80 block truncate">
-                      Approve INACTIVE signups to ACTIVE
-                    </span>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-amber-300 shrink-0" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playSound('click');
-                  setIsMenuOpen(false);
-                  setShowCreateStudentModal(true);
-                }}
-                className="w-full flex items-center justify-between p-3 rounded-2xl border border-teal-500/40 bg-teal-500/15 hover:bg-teal-500/25 text-left transition cursor-pointer group"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 bg-teal-500/20 text-teal-300 border-teal-500/40">
-                    <UserPlus className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-xs sm:text-sm font-bold text-teal-200 block">
-                      + Create Student ID
-                    </span>
-                    <span className="text-[11px] text-teal-300/80 block truncate">
-                      Register new student under {captainId}
-                    </span>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-teal-300 shrink-0" />
               </button>
             </div>
 
@@ -2483,15 +2389,15 @@ export const SathiCaptainDashboard: React.FC<SathiCaptainDashboardProps> = ({
                           </td>
                         </tr>
                       );
-                    }
-                    </tbody>
-                   </table>
-                  </div>
-                 })
-                  </section>
-                 </main>
-                </div>
-                );
-               })
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
 
-            
+      </main>
+    </div>
+  );
+};

@@ -1,11 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, LogOut, Package, ShieldCheck, UserPlus, Users } from 'lucide-react';
+import { ChevronRight, LogOut, Package, Users } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, isSubAdminSuspended } from '../lib/firebase';
 import { playSound } from '../lib/sound';
-import { BACK_PRIORITY, usePhoneBackLayer } from '../lib/phoneBack';
-import { CreateStudentIdModal } from './CreateStudentIdModal';
-import { PendingStudentsActivationModal } from './PendingStudentsActivationModal';
 
 interface SubAdminInfo {
   name?: string;
@@ -52,22 +49,6 @@ export const ControlIdAdminPanel: React.FC<ControlIdAdminPanelProps> = ({
   }, [subAdmin]);
 
   const [liveName, setLiveName] = useState<string>(initialUserInfo.displayName);
-  const [showCreateStudentModal, setShowCreateStudentModal] = useState<boolean>(false);
-  const [showPendingActivationModal, setShowPendingActivationModal] = useState<boolean>(false);
-
-  usePhoneBackLayer(
-    'control-create-student',
-    showCreateStudentModal,
-    () => setShowCreateStudentModal(false),
-    BACK_PRIORITY.MODAL
-  );
-
-  usePhoneBackLayer(
-    'control-pending-activation',
-    showPendingActivationModal,
-    () => setShowPendingActivationModal(false),
-    BACK_PRIORITY.MODAL
-  );
 
   useEffect(() => {
     setLiveName(initialUserInfo.displayName);
@@ -217,63 +198,7 @@ export const ControlIdAdminPanel: React.FC<ControlIdAdminPanelProps> = ({
             <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-white shrink-0 group-hover:translate-x-0.5 transition" />
           </button>
         </section>
-
-        {/* Sub-Admin Dashboard: Create Student ID & Activate Pending */}
-        <section className="w-full grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              playSound('click');
-              setShowCreateStudentModal(true);
-            }}
-            className="w-full h-[64px] bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-110 text-white rounded-2xl px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition shadow-md active:scale-[0.99]"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                <UserPlus className="w-5 h-5" />
-              </div>
-              <div className="text-left">
-                <div className="text-sm font-black">Create Student ID</div>
-                <div className="text-[11px] text-emerald-100">Create a new Student account inside Dashboard</div>
-              </div>
-            </div>
-            <ChevronRight className="w-5 h-5 text-white shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playSound('click');
-              setShowPendingActivationModal(true);
-            }}
-            className="w-full h-[64px] bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-110 text-slate-950 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition shadow-md active:scale-[0.99]"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-black/15 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <div className="text-left">
-                <div className="text-sm font-black">Activate Pending Students</div>
-                <div className="text-[11px] text-slate-900 font-semibold">Approve INACTIVE signups to ACTIVE</div>
-              </div>
-            </div>
-            <ChevronRight className="w-5 h-5 text-slate-950 shrink-0" />
-          </button>
-        </section>
       </main>
-
-      <CreateStudentIdModal
-        isOpen={showCreateStudentModal}
-        onClose={() => setShowCreateStudentModal(false)}
-        defaultReferrerId={userInfo.displayId}
-        createdByLabel={`Sub-Admin (${userInfo.displayId})`}
-      />
-
-      <PendingStudentsActivationModal
-        isOpen={showPendingActivationModal}
-        onClose={() => setShowPendingActivationModal(false)}
-        actorLabel={`Sub-Admin (${userInfo.displayId})`}
-      />
     </div>
   );
 };

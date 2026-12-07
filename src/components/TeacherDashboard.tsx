@@ -16,7 +16,6 @@ import {
   ShieldCheck,
   Sparkles,
   User,
-  UserPlus,
   Users,
   Video,
 } from 'lucide-react';
@@ -35,8 +34,6 @@ import {
 } from '../lib/firebase';
 import { playSound } from '../lib/sound';
 import { BACK_PRIORITY, usePhoneBackLayer } from '../lib/phoneBack';
-import { CreateStudentIdModal } from './CreateStudentIdModal';
-import { PendingStudentsActivationModal } from './PendingStudentsActivationModal';
 
 interface TeacherInfo {
   name?: string;
@@ -165,22 +162,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ teacher, onL
   const [isStarting, setIsStarting] = useState(false);
   const [endingClassId, setEndingClassId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [showCreateStudentModal, setShowCreateStudentModal] = useState(false);
-  const [showPendingActivationModal, setShowPendingActivationModal] = useState(false);
-
-  usePhoneBackLayer(
-    'teacher-create-student',
-    showCreateStudentModal,
-    () => setShowCreateStudentModal(false),
-    BACK_PRIORITY.MODAL
-  );
-
-  usePhoneBackLayer(
-    'teacher-pending-activation',
-    showPendingActivationModal,
-    () => setShowPendingActivationModal(false),
-    BACK_PRIORITY.MODAL
-  );
 
   // Real-time subscription to sub_admins for live name/phone/createdAt updates & suspension auto-logout
   useEffect(() => {
@@ -399,32 +380,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ teacher, onL
                 {activeLiveClasses.length} Live
               </span>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                playSound('click');
-                setShowPendingActivationModal(true);
-              }}
-              className="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-extrabold flex items-center gap-1.5 transition active:scale-95 cursor-pointer"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Activate Pending</span>
-              <span className="sm:hidden">Activate</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playSound('click');
-                setShowCreateStudentModal(true);
-              }}
-              className="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 transition active:scale-95 cursor-pointer"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Create Student ID</span>
-              <span className="sm:hidden">+ ID</span>
-            </button>
-
             <button
               type="button"
               onClick={() => {
@@ -952,19 +907,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ teacher, onL
           })}
         </div>
       </nav>
-
-      <CreateStudentIdModal
-        isOpen={showCreateStudentModal}
-        onClose={() => setShowCreateStudentModal(false)}
-        defaultReferrerId={initialTeacherMeta.id}
-        createdByLabel={`Sub-Admin (${initialTeacherMeta.id})`}
-      />
-
-      <PendingStudentsActivationModal
-        isOpen={showPendingActivationModal}
-        onClose={() => setShowPendingActivationModal(false)}
-        actorLabel={`Sub-Admin (${initialTeacherMeta.id})`}
-      />
     </div>
   );
 };
